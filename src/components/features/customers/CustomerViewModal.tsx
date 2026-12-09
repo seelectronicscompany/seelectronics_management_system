@@ -277,12 +277,13 @@ function CustomerViewModal({
                 <div className="flex border-b py-1">
                   <span className="w-32 flex-shrink-0">Referral Balance</span>
                   <span className="mr-4 flex-shrink-0">:</span>
+                  {/* Plain text, same size/weight as the Serial No value (no pill). */}
                   <span
                     className={clsx(
-                      "px-2 py-0.5 rounded-md border text-[13px] font-bold tabular-nums",
+                      "font-semibold tabular-nums",
                       balanceInfo.referralBalance > 0
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                        : "bg-gray-50 text-gray-500 border-gray-200",
+                        ? "text-emerald-700"
+                        : "text-gray-500",
                     )}
                   >
                     ৳{Math.round(balanceInfo.referralBalance).toLocaleString()}
