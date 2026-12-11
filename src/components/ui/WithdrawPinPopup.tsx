@@ -4,6 +4,7 @@ import { getMyWithdrawPinStatus, setMyWithdrawPin } from "@/actions/withdrawPinA
 import clsx from "clsx";
 import { KeyRound, LockKeyhole, ShieldCheck, X } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
 
 /**
@@ -56,12 +57,20 @@ export default function WithdrawPinPopup({
 
   const submit = (e?: React.FormEvent) => {
     e?.preventDefault();
+    // Callers render this popup inside their own <form>; never let this submit
+    // bubble (through the React tree) into the caller's onSubmit.
+    e?.stopPropagation();
     if (!PIN_REGEX.test(pin)) return toast.error("PIN অবশ্যই ৪ থেকে ৬ সংখ্যার হতে হবে।");
     if (isSet && pin !== confirmPin) return toast.error("দুটি PIN মিলছে না। আবার চেষ্টা করুন।");
     onSubmit(pin, isSet ? confirmPin : undefined);
   };
 
-  return (
+  // Rendered through a portal on <body>: the staff withdrawal forms mount this
+  // popup inside their own <form>, and a <form> nested in a <form> is broken in
+  // Chrome / Android WebView — the browser stops the inner submit event at the
+  // outer form, so React's onSubmit never ran and the page did a native GET
+  // reload instead (PIN never saved, withdrawal never sent).
+  return createPortal(
     <div className="fixed inset-0 z-[95] bg-[#0b3d91]/30 backdrop-blur-[2px] flex items-center justify-center p-3" onClick={busy ? undefined : onClose}>
       <form
         onSubmit={submit}
@@ -147,7 +156,8 @@ export default function WithdrawPinPopup({
           <span className="text-[11.5px] text-[#5b6784] font-medium">PIN ভুলে গেলে অফিস/অ্যাডমিনের সাথে যোগাযোগ করুন।</span>
         )}
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
