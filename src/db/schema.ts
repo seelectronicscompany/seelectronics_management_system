@@ -2114,3 +2114,41 @@ export const cachedRechargePacks = pgTable(
   },
   (t) => [uniqueIndex("cached_recharge_packs_operator_idx").on(t.operator)],
 );
+
+// ---- SE App Store (public store at apps.<brand domain>, admin: /app-store-manage) ----
+// One row per downloadable Android app. The APK is either an object uploaded to
+// the bucket (apkKey) or an external link (apkUrl, e.g. a GitHub release); the
+// download route prefers apkUrl when both are set.
+export const storeApps = pgTable(
+  "storeApps",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    slug: varchar({ length: 120 }).notNull(),
+    name: varchar({ length: 150 }).notNull(),
+    tagline: varchar({ length: 250 }),
+    description: text(),
+    category: varchar({ length: 60 }),
+    /** App icon (R2 object key, resolved with getObjectUrl on read). */
+    iconKey: text(),
+    /** Screenshots (array of R2 object keys). */
+    screenshotKeys: jsonb().$type<string[]>().default([]).notNull(),
+    version: varchar({ length: 40 }),
+    sizeLabel: varchar({ length: 30 }),
+    packageName: varchar({ length: 150 }),
+    /** Uploaded APK (R2 object key). */
+    apkKey: text(),
+    /** Alternative: external download link. */
+    apkUrl: text(),
+    whatsNew: text(),
+    minAndroid: varchar({ length: 30 }),
+    downloads: integer().default(0).notNull(),
+    isPublished: boolean().default(true).notNull(),
+    sortOrder: integer().default(0).notNull(),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("storeApps_slug_idx").on(t.slug),
+    index("storeApps_published_sort_idx").on(t.isPublished, t.sortOrder),
+  ],
+);
