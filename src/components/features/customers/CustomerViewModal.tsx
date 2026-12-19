@@ -8,10 +8,11 @@ import {
 } from "@/actions";
 import { Modal, ProfileLinkButton, Spinner, StatusBadge } from "@/components";
 import InvoiceEditModal from "./InvoiceEditModal";
+import InvoiceSplitModal from "./InvoiceSplitModal";
 import { CustomerData, Product } from "@/types";
 import { formatDate, isWarrantyValid } from "@/utils";
 import clsx from "clsx";
-import { AlertTriangle, Pencil, Trash2 } from "lucide-react";
+import { AlertTriangle, Pencil, Split, Trash2 } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { getCustomerComplaints } from "@/actions/complaintActions";
@@ -60,6 +61,8 @@ function CustomerViewModal({
   const [isLoadingFeedbacksHistory, setIsLoadingFeedbacksHistory] =
     useState(false);
   const [editInvoiceId, setEditInvoiceId] = useState<string | null>(null);
+  // The invoice being split off into its own new account (with a new number).
+  const [splitInvoice, setSplitInvoice] = useState<any | null>(null);
   // Complaints this customer has filed (red "অভিযোগ" row in Customer Info).
   const [complaints, setComplaints] = useState<any[]>([]);
   // Combined referral + recharge + drive money history (lazy-loaded on expand).
@@ -202,6 +205,17 @@ function CustomerViewModal({
           invoiceId={editInvoiceId}
           onClose={() => setEditInvoiceId(null)}
           onSaved={loadCustomer}
+        />
+      )}
+      {splitInvoice && (
+        <InvoiceSplitModal
+          invoiceId={splitInvoice.id}
+          invoiceNumber={splitInvoice.invoiceNumber}
+          defaultName={splitInvoice.customerName ?? customerData?.name}
+          defaultPhone={splitInvoice.customerPhone ?? customerData?.phone}
+          defaultAddress={splitInvoice.customerAddress ?? customerData?.address}
+          onClose={() => setSplitInvoice(null)}
+          onDone={loadCustomer}
         />
       )}
     <Modal title="Customer Profile" isVisible onClose={onClose}>
@@ -429,6 +443,16 @@ function CustomerViewModal({
                       >
                         <Pencil size={13} />এডিট
                       </button>
+                      {invoicesData.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setSplitInvoice(inv)}
+                          title="এই ইনভয়েসটি আলাদা নম্বর দিয়ে আলাদা অ্যাকাউন্ট করুন"
+                          className="inline-flex items-center gap-1 rounded-md border border-blue-200 px-2 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 whitespace-nowrap"
+                        >
+                          <Split size={13} />আলাদা করুন
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleDeleteInvoice(inv)}
