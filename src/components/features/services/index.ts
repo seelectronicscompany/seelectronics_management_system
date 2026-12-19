@@ -4,6 +4,7 @@ export { default as FeedbackList } from "./FeedbackList";
 export { default as GetServiceForm } from "./GetServiceForm";
 export { default as ProductSelectionModal } from "./ProductSelectionModal";
 export { default as ServiceActionButtons } from "./ServiceActionButtons";
+export { default as ServiceChargeNote } from "./ServiceChargeNote";
 export { default as ServiceList } from "./ServiceList";
 export { default as ServiceReport } from "./ServiceReport";
 export { default as ServiceTrackingPageThemeColor } from "./ServiceTrackingPageThemeColor";
