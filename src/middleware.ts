@@ -17,6 +17,7 @@ const adminProtectedRoutes = [
     '/seller-payments',
     '/suppliers',
     '/lottery-manage',
+    '/app-store-manage',
 ];
 
 const sellerProtectedRoutes = [
@@ -65,6 +66,19 @@ export async function middleware(request: NextRequest) {
         const portalHome: Record<string, string> = { staff: '/staff/profile', customer: '/customer/profile', seller: '/seller/profile', supplier: '/supplier/profile' };
         if (portalHome[sub] && request.nextUrl.pathname === '/') {
             return NextResponse.redirect(new URL(portalHome[sub], request.url));
+        }
+    }
+    // SE App Store (apps.<brand domain>): the bare root shows the public store.
+    // The store (/app-store/**) is fully public: no login redirect, and link-
+    // preview bots are allowed so shared app links show a preview.
+    {
+        const host = (request.headers.get('host') || '').toLowerCase();
+        const storePath = request.nextUrl.pathname;
+        if (host.split('.')[0] === 'apps' && storePath === '/') {
+            return NextResponse.rewrite(new URL('/app-store', request.url));
+        }
+        if (storePath === '/app-store' || storePath.startsWith('/app-store/')) {
+            return NextResponse.next();
         }
     }
     // Block bots from generating link previews

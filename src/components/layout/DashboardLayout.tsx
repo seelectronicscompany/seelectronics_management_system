@@ -61,6 +61,12 @@ const links = [
     sectionTitle: "Lottery",
   },
   {
+    name: "অ্যাপ স্টোর (App Store)",
+    href: "/app-store-manage",
+    icon: Smartphone,
+    sectionTitle: "App Store",
+  },
+  {
     name: "Team Members",
     href: "/team-members",
     icon: Users,
