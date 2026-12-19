@@ -7,6 +7,24 @@ export class MRAMError extends Error {
   }
 }
 
+/**
+ * Voice-call sender numbers, in priority order. `MRAM_VOICE_SENDER_ID` may hold
+ * ONE number or SEVERAL separated by comma (e.g. "9610990417,8801XXXXXXXXX").
+ * When a send fails with the first sender, the next one is tried — so if a
+ * number is temporarily disabled on the provider's side, calls still go out
+ * from the backup. Surrounding quotes (as some env configs add) are stripped.
+ */
+const getVoiceSenders = (): string[] => {
+  let raw = process.env.MRAM_VOICE_SENDER_ID || "";
+  raw = raw.trim();
+  if (raw.startsWith("'") && raw.endsWith("'")) raw = raw.slice(1, -1);
+  if (raw.startsWith('"') && raw.endsWith('"')) raw = raw.slice(1, -1);
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+};
+
 export const sendVoiceCall = async (
   phoneNumbers: string | string[],
   broadcastId: number,
@@ -45,44 +63,66 @@ export const sendVoiceCall = async (
       return { success: false, error: "No valid phone numbers found", skipped };
     }
 
+    const senders = getVoiceSenders();
+
     if (
       shouldSendRealCall &&
       process.env.MRAM_VOICE_API_BASE_URL &&
       process.env.MRAM_VOICE_API_KEY &&
-      process.env.MRAM_VOICE_SENDER_ID
+      senders.length > 0
     ) {
-      const payload = {
-        title: `${title} ${Date.now()}`.replace(/[^a-zA-Z0-9\s]/g, ""),
-        broadcast_id: broadcastId,
-        sender: process.env.MRAM_VOICE_SENDER_ID,
-        numbers: numbers,
-      };
-
-      const res = await fetch(
-        `${process.env.MRAM_VOICE_API_BASE_URL}/api/send-broadcast-campaign`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${process.env.MRAM_VOICE_API_KEY}`,
-          },
-          body: JSON.stringify(payload),
-        },
-      );
-
-      const jsonRes = await res.json();
       const { logDelivery } = await import("@/lib/sms");
       const label = `[VOICE] ${title} (broadcast ${broadcastId})`;
 
-      if (!res.ok) {
-        const errMsg = jsonRes.message || JSON.stringify(jsonRes);
-        console.error("MRAM API Error:", errMsg);
-        for (const n of numbers) await logDelivery({ phoneNumber: n, message: label, status: "failed", error: errMsg, carrier: "voice" });
-        // We log the error but don't throw it so it doesn't break the main flow.
-        return { success: false, error: errMsg };
+      // Try each sender in order; the next one is used only if the current
+      // sender's request fails (e.g. the number is disabled at the provider).
+      let lastErr = "Voice call failed";
+      for (let i = 0; i < senders.length; i++) {
+        const sender = senders[i];
+        const payload = {
+          title: `${title} ${Date.now()}`.replace(/[^a-zA-Z0-9\s]/g, ""),
+          broadcast_id: broadcastId,
+          sender,
+          numbers: numbers,
+        };
+
+        let res: Response;
+        let jsonRes: any;
+        try {
+          res = await fetch(
+            `${process.env.MRAM_VOICE_API_BASE_URL}/api/send-broadcast-campaign`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${process.env.MRAM_VOICE_API_KEY}`,
+              },
+              body: JSON.stringify(payload),
+            },
+          );
+          jsonRes = await res.json();
+        } catch (e) {
+          lastErr = e instanceof Error ? e.message : String(e);
+          console.error(`MRAM API fetch error (sender ${sender}):`, lastErr);
+          continue; // try the next sender
+        }
+
+        if (res.ok) {
+          for (const n of numbers)
+            await logDelivery({ phoneNumber: n, message: label, status: "sent", carrier: "voice" });
+          return { success: true, data: jsonRes, skipped, sender };
+        }
+
+        lastErr = jsonRes?.message || JSON.stringify(jsonRes);
+        console.error(`MRAM API Error (sender ${sender}):`, lastErr);
+        // Not the last sender → fall through and retry with the backup number.
       }
-      for (const n of numbers) await logDelivery({ phoneNumber: n, message: label, status: "sent", carrier: "voice" });
-      return { success: true, data: jsonRes, skipped };
+
+      // Every sender failed.
+      for (const n of numbers)
+        await logDelivery({ phoneNumber: n, message: label, status: "failed", error: lastErr, carrier: "voice" });
+      // We log the error but don't throw it so it doesn't break the main flow.
+      return { success: false, error: lastErr };
     } else {
       // Development logging
       console.log(`
