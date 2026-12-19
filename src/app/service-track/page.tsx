@@ -1,6 +1,7 @@
 import { getServiceById } from "@/actions";
 import {
   ImageWithLightbox,
+  ServiceChargeNote,
   ServiceTrackingPageThemeColor,
   Timestamp,
 } from "@/components";
@@ -489,6 +490,15 @@ export default async function ServiceTrackPage({
             <span className="flex items-center gap-1.5 px-1.5 min-w-0"><span className="size-7 rounded-md bg-[#1f7cf0]/20 text-[#5aa2ff] flex items-center justify-center shrink-0"><ShieldCheck size={15} /></span><span className="flex flex-col min-w-0"><span className="text-white/70">পণ্য ওয়ারেন্টি</span><b className={clsx("text-[11px] inline-flex items-center gap-0.5", isWarrantyValid ? "text-[#34d36b]" : "text-[#ff5a6e]")}>{!isWarrantyValid && <AlertTriangle className="size-3 shrink-0" />}{isWarrantyValid ? "ওয়ারেন্টি চালু আছে" : isWarrantyCancelled ? "ওয়ারেন্টি বাতিল" : "ওয়ারেন্টি শেষ"}</b></span></span>
             <span className="flex items-center gap-1.5 pl-1.5 min-w-0"><span className="size-7 rounded-md bg-[#1f7cf0]/20 text-[#5aa2ff] flex items-center justify-center shrink-0"><Wrench size={15} /></span><span className="flex flex-col min-w-0"><span className="text-white/70">সার্ভিস টাইপ</span><b className="text-[12px] uppercase truncate">{serviceData.productType}</b></span></span>
           </div>
+          {serviceData.charge && (
+            <ServiceChargeNote
+              amount={serviceData.charge.amount}
+              paidAmount={serviceData.charge.paidAmount}
+              status={serviceData.charge.status}
+              reason={serviceData.charge.reason}
+              note={serviceData.charge.note}
+            />
+          )}
           <div className="rounded-md bg-white/5 border border-white/10 px-2.5 py-2 flex flex-col gap-1 text-[12px]">
             <span className="flex gap-2"><span className="w-24 shrink-0 text-white/70">হেল্প নাম্বার</span><span className="text-white/50">:</span><a href={`tel:${contactDetails.customerCare}`} className="font-bold truncate">{contactDetails.customerCare}</a></span>
             <span className="flex gap-2"><span className="w-24 shrink-0 text-white/70">হেড অফিস</span><span className="text-white/50">:</span><span className="font-bold">{contactDetails.headOffice}</span></span>
