@@ -5,7 +5,7 @@ import { computeManualDiscount, ManualDiscount, parseManualDiscount, stripManual
 import { customers, invoices, products, referralBonuses, services } from "@/db/schema";
 import { verifySession } from "@/lib";
 import { SearchParams } from "@/types";
-import { and, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 /** Warranty end = start + duration months (the column used to default to the creation time). */
@@ -967,6 +967,117 @@ export const getInvoiceForEdit = async (invoiceId: string) => {
   } catch (error) {
     console.error("getInvoiceForEdit error:", error);
     return { success: false, message: "Could not load the invoice" };
+  }
+};
+
+/**
+ * Splits ONE invoice out of a customer account into its OWN new account with a
+ * DIFFERENT phone number. Use when one account holds purchases that really
+ * belong to separate people/units (e.g. two army units at one battalion) so each
+ * gets its own number and its own SMS. The invoice's products move with it
+ * (they reference the invoice, not the customer); services stay on the source
+ * account. The source must keep at least one invoice.
+ *
+ * Neon's HTTP driver has no interactive transactions, so the writes run in a
+ * conflict-safe order: if the moved invoice was the source's PRIMARY, the
+ * source is first repointed to a remaining invoice to free up the (unique)
+ * invoice number before the new account reuses it.
+ */
+export const splitInvoiceToNewCustomer = async (
+  invoiceId: string,
+  data: { phone: string; name?: string; address?: string },
+) => {
+  try {
+    const session = await verifySession(false, "admin");
+    if (!session) return { success: false, message: "Unauthorized" };
+
+    const phone = (data.phone || "").trim();
+    if (!phone) return { success: false, message: "নতুন ফোন নম্বর দিন" };
+
+    const invoice = await db.query.invoices.findFirst({
+      where: eq(invoices.id, invoiceId),
+    });
+    if (!invoice) return { success: false, message: "ইনভয়েস পাওয়া যায়নি" };
+
+    const source = await db.query.customers.findFirst({
+      where: eq(customers.customerId, invoice.customerId),
+      columns: { customerId: true, invoiceNumber: true },
+    });
+    if (!source) return { success: false, message: "কাস্টমার পাওয়া যায়নি" };
+
+    // The source account must still have an invoice left after the split.
+    const siblingCount = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(invoices)
+      .where(eq(invoices.customerId, source.customerId));
+    if (Number(siblingCount[0]?.n ?? 0) < 2) {
+      return {
+        success: false,
+        message: "এই অ্যাকাউন্টে একটাই ইনভয়েস — আলাদা করতে একাধিক ইনভয়েস লাগবে",
+      };
+    }
+
+    const { generateRandomId } = await import("@/utils");
+    const name = (data.name || "").trim() || invoice.customerName;
+    const address = (data.address || "").trim() || invoice.customerAddress;
+    const newCustomerId = generateRandomId();
+
+    // If we're moving the source's PRIMARY invoice, repoint the source to a
+    // remaining invoice first so its (unique) invoice number is free to reuse.
+    if (source.invoiceNumber === invoice.invoiceNumber) {
+      const remaining = await db.query.invoices.findFirst({
+        where: and(
+          eq(invoices.customerId, source.customerId),
+          ne(invoices.id, invoiceId),
+        ),
+        orderBy: [desc(invoices.date)],
+        columns: { invoiceNumber: true },
+      });
+      if (!remaining) {
+        return { success: false, message: "আলাদা করার জন্য কোনো ইনভয়েস বাকি নেই" };
+      }
+      await db
+        .update(customers)
+        .set({ invoiceNumber: remaining.invoiceNumber })
+        .where(eq(customers.customerId, source.customerId));
+    }
+
+    // Create the new, separate account. Its primary invoice number is the moved
+    // invoice's number (now free). Seller attribution follows the invoice.
+    await db.insert(customers).values({
+      customerId: newCustomerId,
+      invoiceNumber: invoice.invoiceNumber,
+      name,
+      phone,
+      address,
+      sellerId: invoice.sellerId ?? null,
+    });
+
+    // Move the invoice (its products travel with it via invoiceId). Keep the
+    // original customer id so the invoice stays searchable by its printed id.
+    await db
+      .update(invoices)
+      .set({
+        customerId: newCustomerId,
+        originalCustomerId: invoice.originalCustomerId ?? invoice.customerId,
+        customerName: name,
+        customerPhone: phone,
+        customerAddress: address,
+      })
+      .where(eq(invoices.id, invoiceId));
+
+    revalidatePath("/customers");
+    revalidatePath(`/staff/customers/${source.customerId}`);
+    revalidatePath(`/staff/customers/${newCustomerId}`);
+    revalidatePath("/seller/customers");
+    return {
+      success: true,
+      message: "ইনভয়েসটি আলাদা অ্যাকাউন্টে সরানো হয়েছে",
+      newCustomerId,
+    };
+  } catch (error) {
+    console.error("splitInvoiceToNewCustomer error:", error);
+    return { success: false, message: "আলাদা করা যায়নি" };
   }
 };
 

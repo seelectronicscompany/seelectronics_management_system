@@ -2,9 +2,34 @@ import "server-only";
 
 import { notifyCustomer, notifyStaff } from "@/actions/notificationActions";
 import { db } from "@/db/drizzle";
-import { customers, mobileRechargeRequests, payments, staffs } from "@/db/schema";
+import { customerNotifications, customers, mobileRechargeRequests, payments, staffNotifications, staffs } from "@/db/schema";
 import * as topup from "@/lib/successtopup";
 import { and, eq, gt, ilike, lt, not, sql } from "drizzle-orm";
+
+/**
+ * When a recharge reaches a final state (delivered or failed+refunded), the
+ * original "recharge_accepted" notification — which the app renders with a
+ * "প্রক্রিয়াধীন" (processing) badge — must not linger. We delete it so only the
+ * final "রিচার্জ সফল" / "রিচার্জ ব্যর্থ" notification (created by notify*, with
+ * its own push/SMS) remains. Matched by the provider TrxID embedded in the
+ * accepted message ("… TrxID: <trx>"), scoped to that one owner.
+ */
+async function clearAcceptedNotification(kind: "staff" | "customer", ownerId: string, trxId?: string | null) {
+  if (!trxId) return;
+  try {
+    if (kind === "staff") {
+      await db.delete(staffNotifications).where(
+        and(eq(staffNotifications.staffId, ownerId), eq(staffNotifications.type, "recharge_accepted"), ilike(staffNotifications.message, `%${trxId}%`)),
+      );
+    } else {
+      await db.delete(customerNotifications).where(
+        and(eq(customerNotifications.customerId, ownerId), eq(customerNotifications.type, "recharge_accepted"), ilike(customerNotifications.message, `%${trxId}%`)),
+      );
+    }
+  } catch (e) {
+    console.error(`reconcile: clearAcceptedNotification (${kind}) failed for ${ownerId}:`, e);
+  }
+}
 
 /**
  * Recharge reconciliation + auto-refund.
@@ -149,6 +174,7 @@ async function reconcileStaffRecharges(since: Date, settledBefore: Date): Promis
         console.error(`reconcile: notifyStaff (delivered) failed for ${row.staffId}:`, e);
         out.errors++;
       }
+      await clearAcceptedNotification("staff", row.staffId, row.transactionId);
       continue;
     }
 
@@ -184,6 +210,7 @@ async function reconcileStaffRecharges(since: Date, settledBefore: Date): Promis
       console.error(`reconcile: notifyStaff failed for ${row.staffId}:`, e);
       out.errors++;
     }
+    await clearAcceptedNotification("staff", row.staffId, row.transactionId);
   }
 
   return out;
@@ -250,6 +277,7 @@ async function reconcileCustomerRecharges(since: Date, settledBefore: Date): Pro
         console.error(`reconcile: notifyCustomer (delivered) failed for ${row.customerId}:`, e);
         out.errors++;
       }
+      await clearAcceptedNotification("customer", row.customerId, row.apiTrxId);
       continue;
     }
 
@@ -296,6 +324,7 @@ async function reconcileCustomerRecharges(since: Date, settledBefore: Date): Pro
       console.error(`reconcile: notifyCustomer failed for ${row.customerId}:`, e);
       out.errors++;
     }
+    await clearAcceptedNotification("customer", row.customerId, row.apiTrxId);
   }
 
   return out;
