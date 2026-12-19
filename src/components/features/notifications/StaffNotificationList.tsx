@@ -13,7 +13,7 @@ const kindOf = (type: string): FeedItem["kind"] => {
   return "system";
 };
 const titleOf = (type: string) => {
-  const map: Record<string, string> = { balance_added: "Balance Added", payment_request: "Payment Request", payment_completed: "Payment Completed", account_status: "Account Status", certificate: "Certificate", id_card: "ID Card", staff_application: "Application", recharge_accepted: "রিচার্জ গৃহীত", recharge_delivered: "রিচার্জ সফল", recharge_refund: "রিচার্জ ব্যর্থ — টাকা ফেরত" };
+  const map: Record<string, string> = { balance_added: "Balance Added", payment_request: "Payment Request", payment_completed: "Payment Completed", account_status: "Account Status", certificate: "Certificate", id_card: "ID Card", staff_application: "Application", recharge_accepted: "রিচার্জ গৃহীত", recharge_delivered: "রিচার্জ সফল", recharge_refund: "রিচার্জ ব্যর্থ — টাকা ফেরত", feedback_received: "নতুন ফিডব্যাক" };
   return map[type] || (type ? type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "Notification");
 };
 // Recharge badges reflect the real state instead of the default "Success"

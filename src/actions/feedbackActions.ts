@@ -1,13 +1,14 @@
 'use server'
 
 import { db } from "@/db/drizzle"
-import { feedbacks, services } from "@/db/schema"
+import { feedbacks, services, staffs } from "@/db/schema"
 import { sendEmail, verifySession } from "@/lib"
 import { ProductTypes, SearchParams } from "@/types"
 import { FeedbackDataSchema } from "@/validationSchemas"
-import { desc, eq, getTableColumns, ilike, or, sql } from "drizzle-orm"
+import { and, desc, eq, getTableColumns, ilike, isNull, or, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { updateStaffStats } from "./staffActions"
+import { notifyStaff } from "./notificationActions"
 import { getBaseUrl } from "@/utils"
 import z from "zod"
 
@@ -161,15 +162,35 @@ export async function createFeedback(feedbackInfo: z.infer<typeof FeedbackDataSc
         // Update staff stats (rating) when feedback is submitted
         const service = await db.query.services.findFirst({
             where: eq(services.serviceId, validatedFeedbackInfo.serviceId),
-            columns: { staffId: true }
+            columns: { staffId: true, staffPhone: true, customerName: true }
         });
-        if (service?.staffId) {
+        const staffId = service?.staffId || (await resolveStaffIdByPhone(service?.staffPhone))
+        if (staffId) {
             try {
-                await updateStaffStats(service.staffId);
+                await updateStaffStats(staffId);
             } catch (err) {
                 console.error('Failed to update staff stats after feedback:', err);
             }
+            // Let the technician / electrician know (in-app + push, no SMS).
+            try {
+                const staff = await db.query.staffs.findFirst({
+                    where: eq(staffs.staffId, staffId),
+                    columns: { phone: true }
+                })
+                const rating = validatedFeedbackInfo.rating ? ` (রেটিং: ${validatedFeedbackInfo.rating}/5)` : ''
+                await notifyStaff({
+                    staffId,
+                    phoneNumber: staff?.phone || service?.staffPhone || '',
+                    type: 'feedback_received',
+                    message: `গ্রাহক ${service?.customerName || ''} সার্ভিস ${validatedFeedbackInfo.serviceId}-এর জন্য ফিডব্যাক দিয়েছেন${rating}।`,
+                    link: '/staff/feedbacks',
+                    sendSms: false,
+                })
+            } catch (err) {
+                console.error('Failed to notify staff about feedback:', err);
+            }
         }
+        revalidatePath('/staff/feedbacks')
 
         await sendEmail({
             from: `"New Feedback" <${process.env.EMAIL}>`,
@@ -199,8 +220,42 @@ export async function deleteFeedback(serviceId: string) {
     }
 }
 
+/** Last 10 digits of a phone number (ignores +88 / spaces / dashes). */
+const phoneDigits = (v?: string | null) => String(v || '').replace(/\D/g, '').slice(-10)
+
+/**
+ * Services whose staff was entered manually (name/phone only, no staffId link)
+ * still belong to a staff member: resolve them by the recorded phone number.
+ * Returns a staffId only when exactly one staff has that number.
+ */
+async function resolveStaffIdByPhone(staffPhone?: string | null) {
+    const digits = phoneDigits(staffPhone)
+    if (digits.length !== 10) return null
+    const matches = await db.select({ staffId: staffs.staffId })
+        .from(staffs)
+        .where(sql`right(regexp_replace(${staffs.phone}, '\\D', '', 'g'), 10) = ${digits}`)
+        .limit(2)
+    return matches.length === 1 ? matches[0].staffId : null
+}
+
 export async function getStaffFeedbacks(staffId: string) {
     try {
+        const staff = await db.query.staffs.findFirst({
+            where: eq(staffs.staffId, staffId),
+            columns: { phone: true }
+        })
+        const digits = phoneDigits(staff?.phone)
+        // Linked by staffId, or (manual entry, no staffId) by the recorded staff phone.
+        const ownService = digits.length === 10
+            ? or(
+                eq(services.staffId, staffId),
+                and(
+                    isNull(services.staffId),
+                    sql`right(regexp_replace(${services.staffPhone}, '\\D', '', 'g'), 10) = ${digits}`
+                )
+            )
+            : eq(services.staffId, staffId)
+
         const feedbacksData = await db.select({
             id: feedbacks.id,
             serviceId: feedbacks.serviceId,
@@ -218,7 +273,7 @@ export async function getStaffFeedbacks(staffId: string) {
         })
             .from(feedbacks)
             .innerJoin(services, eq(services.serviceId, feedbacks.serviceId))
-            .where(eq(services.staffId, staffId))
+            .where(ownService)
             .orderBy(desc(feedbacks.createdAt))
             .limit(50)
 
