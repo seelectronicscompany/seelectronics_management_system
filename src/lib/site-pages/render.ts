@@ -137,8 +137,8 @@ img{max-width:100%}
 .hero-row{display:flex;align-items:flex-end;gap:9px;margin-top:auto}
 .hero-card{flex:1 1 auto;min-width:0;background:linear-gradient(160deg,var(--card1),var(--card2));border:1px solid #ffffff2e;border-radius:10px;padding:14px 14px 13px;box-shadow:0 10px 26px #00153a59}
 .eyebrow{font-size:11px;color:#cbe8ff;font-weight:700;letter-spacing:.4px}
-.hero h1{font-size:22px;line-height:1.3;margin:5px 0 2px;font-weight:700}
-.hero-big{display:block;font-size:44px;line-height:1.1;font-weight:800;color:var(--hl);letter-spacing:-.5px;margin:2px 0 6px;text-shadow:0 2px 0 #00285a55}
+.hero h1{font-size:22px;line-height:1.45;margin:5px 0 4px;font-weight:700}
+.hero-big{display:block;font-size:44px;line-height:1.4;font-weight:800;color:var(--hl);letter-spacing:-.5px;margin:6px 0 8px;text-shadow:0 2px 0 #00285a55}
 .hero p{font-size:11.5px;line-height:1.6;color:#e3f1ff;margin:0}
 .hero-list{flex:0 0 118px;list-style:none;margin:0;padding:9px 10px;background:#ffffffe6;border-radius:8px;box-shadow:0 6px 18px #00153a40;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 .hero-list li{margin:0}
