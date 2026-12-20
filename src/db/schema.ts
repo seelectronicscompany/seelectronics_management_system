@@ -1,4 +1,5 @@
 import { BankInfo, Feedback, StaffServiveReport } from "@/types";
+import type { SiteBlock, SiteContact, SiteFooter, SiteHero, SiteTheme, SiteTopbar } from "@/lib/site-pages/types";
 import { relations } from "drizzle-orm";
 import {
   boolean,
@@ -2150,5 +2151,35 @@ export const storeApps = pgTable(
   (t) => [
     uniqueIndex("storeApps_slug_idx").on(t.slug),
     index("storeApps_published_sort_idx").on(t.isPublished, t.sortOrder),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Page Builder ("পেজ বিল্ডার"): admin-built public landing / guide pages,
+// served at /p/<slug> (and seelectronicsbd.com/page/<slug> via proxy).
+// The page content is typed JSON — see src/lib/site-pages/types.ts.
+// ---------------------------------------------------------------------------
+export const sitePages = pgTable(
+  "sitePages",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    slug: varchar({ length: 120 }).notNull(),
+    title: varchar({ length: 200 }).notNull(),
+    description: text(),
+    /** 'published' | 'draft' */
+    status: varchar({ length: 12 }).default("draft").notNull(),
+    theme: jsonb().$type<SiteTheme>().notNull(),
+    topbar: jsonb().$type<SiteTopbar>().notNull(),
+    hero: jsonb().$type<SiteHero>().notNull(),
+    blocks: jsonb().$type<SiteBlock[]>().default([]).notNull(),
+    footer: jsonb().$type<SiteFooter>().notNull(),
+    contact: jsonb().$type<SiteContact>().notNull(),
+    sortOrder: integer().default(0).notNull(),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("sitePages_slug_idx").on(t.slug),
+    index("sitePages_status_sort_idx").on(t.status, t.sortOrder),
   ],
 );

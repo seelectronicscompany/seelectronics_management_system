@@ -18,6 +18,7 @@ const adminProtectedRoutes = [
     '/suppliers',
     '/lottery-manage',
     '/app-store-manage',
+    '/pages-manage',
 ];
 
 const sellerProtectedRoutes = [
@@ -78,6 +79,18 @@ export async function middleware(request: NextRequest) {
             return NextResponse.rewrite(new URL('/app-store', request.url));
         }
         if (storePath === '/app-store' || storePath.startsWith('/app-store/')) {
+            return NextResponse.next();
+        }
+        // Page Builder (পেজ বিল্ডার): /p/<slug> pages are fully public (no login,
+        // link-preview bots allowed). /page/<slug> — the address used on the main
+        // site's reverse proxy — also works here, so links between pages resolve
+        // on both hosts.
+        if (/^\/page\/[^/]+\/?$/.test(storePath)) {
+            const url = request.nextUrl.clone();
+            url.pathname = storePath.replace(/^\/page\//, '/p/').replace(/\/$/, '');
+            return NextResponse.rewrite(url);
+        }
+        if (storePath.startsWith('/p/')) {
             return NextResponse.next();
         }
     }
