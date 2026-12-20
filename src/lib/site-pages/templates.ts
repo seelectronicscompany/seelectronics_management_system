@@ -40,7 +40,7 @@ export const IPS_CARE_TEMPLATE: SitePageInput = {
   topbar: { brand: "SE ELECTRONICS", tag: "CUSTOMER CARE", logoText: "SE", logoImage: "" },
   hero: {
     enabled: true,
-    flag: "SE POWER IPS",
+    flag: "",
     eyebrow: "CARE & MAINTENANCE",
     title: "আপনার IPS ও ব্যাটারি\nভালো রাখুন",
     highlight: "দীর্ঘদিন",
