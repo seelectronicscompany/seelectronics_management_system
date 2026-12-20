@@ -18,6 +18,7 @@ import {
   History,
   HomeIcon,
   Image as ImageIcon,
+  LayoutTemplate,
   MessageSquare,
   ShieldCheck,
   Star,
@@ -65,6 +66,12 @@ const links = [
     href: "/app-store-manage",
     icon: Smartphone,
     sectionTitle: "App Store",
+  },
+  {
+    name: "পেজ বিল্ডার",
+    href: "/pages-manage",
+    icon: LayoutTemplate,
+    sectionTitle: "Page Builder",
   },
   {
     name: "Team Members",
