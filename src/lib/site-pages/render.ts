@@ -226,6 +226,7 @@ footer{background:var(--foot);color:var(--foott);text-align:center;padding:18px 
 .box h3{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 9px;color:var(--bx)}.box .ic{flex:0 0 26px;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;color:#fff;font-size:12.9px;background:var(--bx)}
 .box ul{list-style:none;margin:0;padding:0;font-size:12.5px;line-height:1.65}.box li{position:relative;padding-left:22px;margin-bottom:7px}.box li:before{content:attr(data-m);position:absolute;left:0;top:0;font-weight:700;color:var(--bx)}
 .tbl{overflow-x:auto;border-radius:12px;border:1px solid var(--tileb)}.tbl table{width:100%;min-width:480px;border-collapse:collapse;background:#fff;font-size:12.5px;line-height:1.6}.tbl th,.tbl td{padding:10px 13px;text-align:left;border-bottom:1px solid var(--tileb);vertical-align:top}.tbl th{background:var(--green);color:#fff;font-weight:600}.tbl tbody tr:nth-child(even){background:color-mix(in srgb,var(--lime) 40%,#fff)}.tbl tbody td:first-child{font-weight:600;color:var(--green)}.tbl tbody tr:last-child td{border-bottom:0}
+.tbl.c2 table{min-width:0}.tbl.c2 td:first-child,.tbl.c2 th:first-child{white-space:nowrap}
 .ccs{background:var(--band);color:var(--bandt);padding:20px 16px;margin-top:18px}.ccs h2{color:var(--bandt);font-size:20px;margin:0}.ccs .section-head{margin:0 0 13px}.ccs .section-head small{color:var(--bandt);opacity:.75}
 .cgrid{display:grid;grid-template-columns:1fr;gap:8px}
 .ccard{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;text-decoration:none;color:inherit;background:#ffffff12;border:1px solid #ffffff26;border-radius:11px;padding:9px 13px}
@@ -266,7 +267,7 @@ body{background:var(--lime);font-size:13.8px;line-height:1.65;overflow-x:clip;pa
 .note.v-primary{font-size:15px;color:var(--muted);padding:16px 18px;border-left-color:var(--green)}.note.v-primary b{color:var(--ink)}
 .cols{gap:14px}@media(min-width:701px){.cols{grid-template-columns:1fr 1fr}}
 .box{border-radius:6px;padding:18px 20px;box-shadow:var(--sh)}.box h3{font-size:16.3px;margin-bottom:10px}.box li{margin-bottom:8px}
-.tbl{border-radius:6px;box-shadow:var(--sh)}.tbl table{min-width:540px}.tbl th,.tbl td{padding:12px 16px}
+.tbl{border-radius:6px;box-shadow:var(--sh)}.tbl table{min-width:540px}.tbl.c2 table,.tbl.c2 table{min-width:0}.tbl th,.tbl td{padding:12px 16px}
 .tip-list{gap:12px}.tip{gap:12px;padding:16px;border-radius:6px;background:#fff;border:1px solid var(--tileb);box-shadow:var(--sh);align-items:flex-start}
 .num{flex:0 0 30px;height:30px;border-radius:50%;color:var(--orange);font-size:inherit}.tip>div{min-width:0;padding-top:3px}.tip h3{font-size:15px;color:var(--heading)}.tip p{color:var(--ink)}
 @media(min-width:481px){.tip-list.cards{grid-template-columns:1fr 1fr}}@media(min-width:901px){.tip-list.cards{grid-template-columns:repeat(4,1fr)}}
@@ -556,7 +557,7 @@ function renderBlock(b: SiteBlock, page: RenderablePage, mediaBase: string, preJ
       const thead = blk.columns.some(Boolean) ? `<thead><tr>${cells(blk.columns, "th")}</tr></thead>` : "";
       const tbody = rows.length ? `<tbody>${rows.map((r) => `<tr>${cells(r, "td")}</tr>`).join("")}</tbody>` : "";
       return `<section ${at("section")}>${head2(b)}${
-        n > 0 && (thead || tbody) ? `<div class="tbl"><table>${thead}${tbody}</table></div>` : ""
+        n > 0 && (thead || tbody) ? `<div class="tbl${n <= 2 ? " c2" : ""}"><table>${thead}${tbody}</table></div>` : ""
       }</section>`;
     }
     case "cards": {
