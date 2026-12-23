@@ -6,11 +6,13 @@
  *   drizzle/manual/site_pages_seed.sql      fresh DB: both pages (existing rows untouched)
  *   drizzle/manual/site_pages_update_2.sql  existing DB: refresh "ips-care" content + add "warranty"
  *
+ *   drizzle/manual/site_pages_update_3.sql  existing DB: add the "job" circular page (draft)
+ *
  *   npx tsx scripts/generate-site-pages-seed.ts
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { IPS_CARE_TEMPLATE, WARRANTY_TEMPLATE } from "../src/lib/site-pages/templates";
+import { IPS_CARE_TEMPLATE, JOB_TEMPLATE, WARRANTY_TEMPLATE } from "../src/lib/site-pages/templates";
 import { sitePageInputSchema, type SitePageData } from "../src/lib/site-pages/types";
 
 const lit = (v: unknown) => `'${String(v).replace(/'/g, "''")}'`;
@@ -75,3 +77,12 @@ writeFileSync(join(dir, "site_pages_update_2.sql"), update, "utf8");
 
 console.log(`wrote ${join(dir, "site_pages_seed.sql")} (2 pages)`);
 console.log(`wrote ${join(dir, "site_pages_update_2.sql")}`);
+
+const update3 = `-- Page Builder update 3 (no schema change).
+${GENERATED}
+-- Adds the job circular page (slug "job") as a DRAFT with sample text.
+-- Skipped when a page with that slug already exists. Safe to re-run.
+${insert(sitePageInputSchema.parse(JOB_TEMPLATE))}
+`;
+writeFileSync(join(dir, "site_pages_update_3.sql"), update3, "utf8");
+console.log(`wrote ${join(dir, "site_pages_update_3.sql")}`);
