@@ -2216,13 +2216,15 @@ export const jobApplications = pgTable(
     expectedSalary: varchar({ length: 60 }),
     photoKey: text(),
     cvKey: text(),
-    /** 'pending' | 'processing' | 'address_check' | 'nid_check' | 'interview' | 'hired' | 'rejected' */
+    /** See JOB_STATUSES in lib/job-applications/constants.ts. */
     status: varchar({ length: 20 }).default("pending").notNull(),
     adminNote: text(),
-    /** Why the application was rejected — shown to the applicant on the tracking page. */
+    /** Applicant-visible note of the current status (reject reason, interview time/place, deadline). */
     rejectReason: text(),
     /** When the status last really changed (null = never moved from the initial status). */
     statusUpdatedAt: timestamp({ withTimezone: true }),
+    /** Every status the admin has set, oldest first (the public tracking page lists exactly these). */
+    statusHistory: jsonb().$type<{ status: string; at: string; note: string | null }[]>().default([]).notNull(),
     createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
   },

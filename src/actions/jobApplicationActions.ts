@@ -6,7 +6,9 @@ import { sendSMS, verifySession } from "@/lib";
 import {
   EDUCATION_OPTIONS,
   JOB_STATUSES,
+  JOB_NOTE_STATUSES,
   JOB_STATUS_LABELS,
+  JOB_STATUS_TITLES,
   JOB_TRACK_URL,
   LEGACY_JOB_STATUS_MAP,
   REJECT_REASON_MAX,
@@ -315,6 +317,8 @@ export type JobTrackResult = {
   statusUpdatedAt: Date | null;
   /** Short-lived signed URL of the applicant's own photo (null = none). */
   photoUrl: string | null;
+  /** The statuses set so far, oldest first; the last one is the current status. */
+  steps: { status: JobApplicationStatus; at: string | null; note: string | null }[];
 };
 
 const TRACK_NOT_FOUND = { success: false as const, message: "আবেদন নম্বর বা মোবাইল নম্বর মিলছে না।" };
@@ -340,6 +344,7 @@ export async function trackJobApplication(applicationNo: string, phone: string) 
         createdAt: jobApplications.createdAt,
         statusUpdatedAt: jobApplications.statusUpdatedAt,
         photoKey: jobApplications.photoKey,
+        statusHistory: jobApplications.statusHistory,
       })
       .from(jobApplications)
       .where(and(eq(jobApplications.applicationNo, parsed.data.applicationNo), eq(jobApplications.phone, parsed.data.phone)))
@@ -347,10 +352,24 @@ export async function trackJobApplication(applicationNo: string, phone: string) 
     if (!row) return TRACK_NOT_FOUND;
 
     const status = asStatus(row.status);
-    const { photoKey, ...rest } = row;
+    const { photoKey, statusHistory, ...rest } = row;
     // The applicant's own photo (short-lived signed URL) — shown on their tracking card.
     const photoUrl = await signed(photoKey);
-    const data: JobTrackResult = { ...rest, status, photoUrl, rejectReason: status === "rejected" ? row.rejectReason : null };
+    const note = JOB_NOTE_STATUSES[status] ? row.rejectReason : null;
+    // Only the steps the admin really set are listed: "submitted" first, then the history.
+    const steps: JobTrackResult["steps"] = [{ status: "pending", at: new Date(row.createdAt).toISOString(), note: null }];
+    for (const h of Array.isArray(statusHistory) ? statusHistory : []) {
+      const s = asStatus(h?.status);
+      if (s === "pending" && steps.length === 1) continue;
+      steps.push({ status: s, at: typeof h?.at === "string" ? h.at : null, note: typeof h?.note === "string" && h.note ? h.note : null });
+    }
+    // Safety net: the list must always end on the current status.
+    if (steps[steps.length - 1].status !== status) {
+      steps.push({ status, at: row.statusUpdatedAt ? new Date(row.statusUpdatedAt).toISOString() : null, note });
+    } else if (steps.length > 1) {
+      steps[steps.length - 1].note = note;
+    }
+    const data: JobTrackResult = { ...rest, status, photoUrl, rejectReason: note, steps };
     return { success: true as const, data };
   } catch (error) {
     console.error("trackJobApplication error:", error);
@@ -387,13 +406,21 @@ async function sendStatusSms(a: {
   rejectReason: string | null;
 }) {
   try {
-    const reason = a.status === "rejected" && a.rejectReason ? ` কারণ: ${a.rejectReason.slice(0, 160)}।` : "";
     const name = a.name.slice(0, 40);
+    const cfg = JOB_NOTE_STATUSES[a.status];
+    const note = cfg && a.rejectReason ? ` ${cfg.shown}: ${a.rejectReason.slice(0, 160)}।` : "";
+    const lead: Partial<Record<JobApplicationStatus, string>> = {
+      interview: `অভিনন্দন ${name}! এস ই ইলেকট্রনিকস-এ আপনার আবেদন (${a.applicationNo}) সাক্ষাৎকারের জন্য নির্বাচিত হয়েছে।${note || " সময় ও স্থান জানাতে আমরা শীঘ্রই ফোন করব, ফোন খোলা রাখুন।"}`,
+      hired: `আন্তরিক অভিনন্দন ${name}! এস ই ইলেকট্রনিকস-এ আপনাকে নিয়োগের জন্য চূড়ান্তভাবে নির্বাচিত করা হয়েছে (${a.applicationNo})।`,
+      nid_failed: `প্রিয় ${name}, আপনার আবেদনের (${a.applicationNo}) এনআইডি তথ্যে অসামঞ্জস্য পাওয়া গেছে। সঠিক তথ্য ও এনআইডির স্পষ্ট কপি জমা দিন।${note}`,
+      address_failed: `প্রিয় ${name}, আপনার আবেদনের (${a.applicationNo}) ঠিকানা যাচাই করা যায়নি। সঠিক ঠিকানা ও প্রমাণপত্র জমা দিন।${note}`,
+    };
     await sendSMS(
       a.phone,
-      a.status === "interview"
-        ? `অভিনন্দন ${name}! এস ই ইলেকট্রনিকস-এ আপনার আবেদন (${a.applicationNo}) ইন্টারভিউর জন্য বাছাই হয়েছে। সময় ও স্থান জানাতে আমরা শীঘ্রই ফোন করব, ফোন খোলা রাখুন। বিস্তারিত: ${JOB_TRACK_URL}`
-        : `প্রিয় ${name}, এস ই ইলেকট্রনিকস-এ আপনার আবেদন (${a.applicationNo}) এর বর্তমান অবস্থা: ${JOB_STATUS_LABELS[a.status]}।${reason} বিস্তারিত: ${JOB_TRACK_URL}`,
+      `${
+        lead[a.status] ??
+        `প্রিয় ${name}, এস ই ইলেকট্রনিকস-এ আপনার আবেদন (${a.applicationNo}) এর বর্তমান অবস্থা: ${JOB_STATUS_TITLES[a.status]}।${note}`
+      } বিস্তারিত: ${JOB_TRACK_URL}`,
     );
   } catch (e) {
     console.error("job application status SMS failed:", e);
@@ -469,6 +496,7 @@ export async function updateJobApplication(
       .select({
         status: jobApplications.status,
         rejectReason: jobApplications.rejectReason,
+        statusHistory: jobApplications.statusHistory,
         name: jobApplications.name,
         phone: jobApplications.phone,
         applicationNo: jobApplications.applicationNo,
@@ -482,11 +510,14 @@ export async function updateJobApplication(
     const patch: Partial<typeof jobApplications.$inferInsert> = {};
     let statusChanged = false;
 
-    const readReason = () => {
-      const reason = String(input.rejectReason ?? "").trim();
-      if (!reason) return { error: "বাতিল করতে হলে বাতিলের কারণ লিখতে হবে" };
-      if (reason.length > REJECT_REASON_MAX) return { error: "বাতিলের কারণ অনেক বড় হয়ে গেছে (সর্বোচ্চ ৫০০ অক্ষর)" };
-      return { reason };
+    /** The applicant-visible note of a status (reject reason is the only required one). */
+    const readNote = (status: JobApplicationStatus) => {
+      const cfg = JOB_NOTE_STATUSES[status];
+      if (!cfg) return { note: null as string | null };
+      const note = String(input.rejectReason ?? "").trim();
+      if (!note && cfg.required) return { error: "বাতিল করতে হলে বাতিলের কারণ লিখতে হবে" };
+      if (note.length > REJECT_REASON_MAX) return { error: "লেখাটি অনেক বড় হয়ে গেছে (সর্বোচ্চ ৫০০ অক্ষর)" };
+      return { note: note || null };
     };
 
     if (input.status !== undefined) {
@@ -494,24 +525,33 @@ export async function updateJobApplication(
         return { success: false as const, message: "স্ট্যাটাসটি সঠিক নয়" };
       }
       const next = input.status as JobApplicationStatus;
-      if (next === "rejected") {
-        const r = readReason();
-        if (r.error) return { success: false as const, message: r.error };
-        patch.rejectReason = r.reason;
-      } else {
-        patch.rejectReason = null;
-      }
-      patch.status = next; // also rewrites a legacy value ("new" -> "pending")
-      statusChanged = next !== currentStatus;
-      if (statusChanged) patch.statusUpdatedAt = new Date();
-    } else if (input.rejectReason !== undefined) {
-      // Editing the reason of an already rejected application (no SMS).
-      if (currentStatus !== "rejected") {
-        return { success: false as const, message: "শুধু বাতিল হওয়া আবেদনের কারণ পরিবর্তন করা যায়" };
-      }
-      const r = readReason();
+      const r = readNote(next);
       if (r.error) return { success: false as const, message: r.error };
-      patch.rejectReason = r.reason;
+      patch.rejectReason = r.note ?? null;
+      patch.status = next; // also rewrites a legacy value ("new" -> "pending")
+      // Saving the same status again with a different note (e.g. the interview time) re-notifies.
+      statusChanged = next !== currentStatus || (!!JOB_NOTE_STATUSES[next] && (r.note ?? null) !== (current.rejectReason ?? null));
+      const history = Array.isArray(current.statusHistory) ? [...current.statusHistory] : [];
+      if (next !== currentStatus) {
+        patch.statusUpdatedAt = new Date();
+        history.push({ status: next, at: new Date().toISOString(), note: r.note ?? null });
+      } else if (history.length && history[history.length - 1].status === next) {
+        history[history.length - 1] = { ...history[history.length - 1], note: r.note ?? null };
+      }
+      patch.statusHistory = history.slice(-40);
+    } else if (input.rejectReason !== undefined) {
+      // Editing the note of the current status (no SMS).
+      if (!JOB_NOTE_STATUSES[currentStatus]) {
+        return { success: false as const, message: "এই অবস্থায় আবেদনকারীর জন্য নোট লেখা যায় না" };
+      }
+      const r = readNote(currentStatus);
+      if (r.error) return { success: false as const, message: r.error };
+      patch.rejectReason = r.note ?? null;
+      const history = Array.isArray(current.statusHistory) ? [...current.statusHistory] : [];
+      if (history.length && history[history.length - 1].status === currentStatus) {
+        history[history.length - 1] = { ...history[history.length - 1], note: r.note ?? null };
+        patch.statusHistory = history;
+      }
     }
     if (input.adminNote !== undefined) {
       const note = String(input.adminNote).trim();
