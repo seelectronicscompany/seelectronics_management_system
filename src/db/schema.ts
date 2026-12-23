@@ -2183,3 +2183,48 @@ export const sitePages = pgTable(
     index("sitePages_status_sort_idx").on(t.status, t.sortOrder),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Job applications ("চাকরির আবেদন") — submitted from the public /job-apply form
+// linked on the job circular page (Page Builder, slug "job"). Uploaded files
+// live in the private R2 bucket; only their object keys are stored here and the
+// admin list reads them through short-lived signed URLs.
+// SQL: drizzle/manual/job_applications.sql
+// ---------------------------------------------------------------------------
+export const jobApplications = pgTable(
+  "jobApplications",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    /** Short human code shown to the applicant, e.g. JOB-7K2M9Q. */
+    applicationNo: varchar({ length: 20 }).notNull(),
+    post: varchar({ length: 150 }).notNull(),
+    /** Slug of the circular page the applicant came from. */
+    pageSlug: varchar({ length: 120 }).default("job").notNull(),
+    name: varchar({ length: 120 }).notNull(),
+    phone: varchar({ length: 15 }).notNull(),
+    email: varchar({ length: 160 }),
+    /** YYYY-MM-DD */
+    dateOfBirth: varchar({ length: 10 }),
+    /** 'male' | 'female' | 'other' */
+    gender: varchar({ length: 10 }),
+    district: varchar({ length: 80 }).notNull(),
+    address: text().notNull(),
+    education: varchar({ length: 60 }).notNull(),
+    experienceYears: integer(),
+    experienceDetails: text(),
+    currentJob: varchar({ length: 150 }),
+    expectedSalary: varchar({ length: 60 }),
+    photoKey: text(),
+    cvKey: text(),
+    /** 'new' | 'shortlisted' | 'interview' | 'hired' | 'rejected' */
+    status: varchar({ length: 16 }).default("new").notNull(),
+    adminNote: text(),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("jobApplications_applicationNo_idx").on(t.applicationNo),
+    index("jobApplications_status_created_idx").on(t.status, t.createdAt),
+    index("jobApplications_phone_post_idx").on(t.phone, t.post),
+  ],
+);

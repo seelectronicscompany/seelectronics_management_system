@@ -19,6 +19,7 @@ const adminProtectedRoutes = [
     '/lottery-manage',
     '/app-store-manage',
     '/pages-manage',
+    '/job-applications',
 ];
 
 const sellerProtectedRoutes = [
@@ -91,6 +92,11 @@ export async function middleware(request: NextRequest) {
             return NextResponse.rewrite(url);
         }
         if (storePath.startsWith('/p/')) {
+            return NextResponse.next();
+        }
+        // Public online job application form (linked from the job circular page):
+        // no login, and link-preview bots are allowed so a shared link shows a preview.
+        if (storePath === '/job-apply') {
             return NextResponse.next();
         }
     }

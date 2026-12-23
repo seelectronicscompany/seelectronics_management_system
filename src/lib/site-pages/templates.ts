@@ -515,6 +515,9 @@ export const WARRANTY_TEMPLATE: SitePageInput = {
   contact: { phone: "01322247773", whatsapp: "8801322247773", showFab: true },
 };
 
+/** Public online job application form (src/app/job-apply). */
+const JOB_APPLY_URL = "https://admin.seelectronicsbd.com/job-apply";
+
 /**
  * Job circular ("নিয়োগ বিজ্ঞপ্তি"). The posts, numbers and dates below are SAMPLE
  * text — the owner replaces them in the editor before publishing.
@@ -566,7 +569,7 @@ export const JOB_TEMPLATE: SitePageInput = {
       { label: "পদসমূহ", href: "#posts", highlight: false },
       { label: "আবেদনের নিয়ম", href: "#apply", highlight: false },
       { label: "যোগাযোগ", href: "#contact", highlight: false },
-      { label: "আবেদন করুন", href: "https://wa.me/8801322247773", highlight: true },
+      { label: "আবেদন করুন", href: JOB_APPLY_URL, highlight: true },
     ],
   },
   hero: {
@@ -692,7 +695,10 @@ export const JOB_TEMPLATE: SitePageInput = {
       intro: "",
       items: [
         { title: "", text: "জীবনবৃত্তান্ত (CV), এক কপি ছবি ও জাতীয় পরিচয়পত্রের কপি প্রস্তুত রাখুন।" },
-        { title: "", text: "নিচের বাটনে চাপ দিয়ে হোয়াটসঅ্যাপে CV পাঠান এবং কোন পদে আবেদন করছেন তা লিখুন।" },
+        {
+          title: "",
+          text: "নিচের \"অনলাইনে আবেদন করুন\" বাটনে চাপ দিয়ে ফর্ম পূরণ করুন, অথবা হোয়াটসঅ্যাপে CV পাঠান এবং কোন পদে আবেদন করছেন তা লিখুন।",
+        },
         { title: "", text: "চাইলে সরাসরি আমাদের অফিসে এসেও CV জমা দিতে পারেন।" },
         { title: "", text: "বাছাইকৃত প্রার্থীদের ফোনে ইন্টারভিউর জন্য ডাকা হবে।" },
       ],
@@ -709,6 +715,7 @@ export const JOB_TEMPLATE: SitePageInput = {
       label: "এখনই আবেদন করুন:",
       text: "আবেদনের শেষ তারিখ: **(তারিখ লিখুন)**। আবেদন করতে কোনো টাকা লাগে না।",
       actions: [
+        { label: "অনলাইনে আবেদন করুন", href: JOB_APPLY_URL, style: "link" },
         { label: "হোয়াটসঅ্যাপে CV পাঠান", href: "8801322247773", style: "whatsapp" },
         { label: "কল করুন: 01322247773", href: "01322247773", style: "call" },
       ],
