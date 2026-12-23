@@ -7,7 +7,9 @@ import {
 } from "@/actions/jobApplicationActions";
 import {
   GENDER_LABELS,
+  JOB_NOTE_STATUSES,
   JOB_PIPELINE,
+  JOB_SIDE_STATUSES,
   JOB_STATUSES,
   JOB_STATUS_LABELS,
   JOB_TRACK_URL,
@@ -40,6 +42,9 @@ const STATUS_STYLE: Record<JobApplicationStatus, string> = {
   nid_check: "bg-indigo-100 text-indigo-700",
   interview: "bg-violet-100 text-violet-700",
   hired: "bg-emerald-100 text-emerald-700",
+  waiting_list: "bg-amber-100 text-amber-800",
+  nid_failed: "bg-rose-100 text-rose-700",
+  address_failed: "bg-rose-100 text-rose-700",
   rejected: "bg-red-100 text-red-700",
 };
 
@@ -60,13 +65,16 @@ function Detail({ label, value }: { label: string; value: React.ReactNode }) {
 
 /** Compact horizontal pipeline (done / current / upcoming), or a red banner when rejected. */
 function StatusTracker({ status, rejectReason }: { status: JobApplicationStatus; rejectReason: string | null }) {
-  if (status === "rejected") {
+  if (status === "rejected" || JOB_SIDE_STATUSES[status]) {
+    const cfg = JOB_NOTE_STATUSES[status];
     return (
       <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2">
-        <p className="text-sm font-bold text-red-700">বাতিল</p>
-        <p className="whitespace-pre-wrap break-words text-xs font-semibold text-red-700">
-          কারণ: {rejectReason || "কারণ লেখা হয়নি"}
-        </p>
+        <p className="text-sm font-bold text-red-700">{JOB_STATUS_LABELS[status]}</p>
+        {(rejectReason || status === "rejected") && (
+          <p className="whitespace-pre-wrap break-words text-xs font-semibold text-red-700">
+            {cfg?.shown ?? "নোট"}: {rejectReason || "কারণ লেখা হয়নি"}
+          </p>
+        )}
       </div>
     );
   }
@@ -127,7 +135,7 @@ export default function JobApplicationList({
   const [openId, setOpenId] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   /** The application whose "rejected" choice is waiting for a reason (not saved yet). */
-  const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null);
+  const [rejecting, setRejecting] = useState<{ id: string; reason: string; status: JobApplicationStatus } | null>(null);
   const [status, setStatus] = useState<JobApplicationStatus | "">("");
   const [post, setPost] = useState("");
   const [q, setQ] = useState("");
@@ -182,10 +190,10 @@ export default function JobApplicationList({
       } else toast.error(res.message);
     });
 
-  /** "Rejected" is not saved straight away: it first asks for the reason the applicant will see. */
+  /** Statuses with an applicant-visible note are not saved straight away: the note box opens first. */
   const changeStatus = (it: JobApplicationItem, next: string) => {
-    if (next === "rejected") {
-      setRejecting({ id: it.id, reason: it.rejectReason ?? "" });
+    if (JOB_NOTE_STATUSES[next as JobApplicationStatus]) {
+      setRejecting({ id: it.id, reason: next === it.status ? (it.rejectReason ?? "") : "", status: next as JobApplicationStatus });
       return;
     }
     setRejecting((r) => (r?.id === it.id ? null : r));
@@ -193,12 +201,13 @@ export default function JobApplicationList({
   };
 
   const confirmReject = (it: JobApplicationItem) => {
-    const reason = (rejecting?.id === it.id ? rejecting.reason : "").trim();
-    if (!reason) {
+    if (rejecting?.id !== it.id) return;
+    const reason = rejecting.reason.trim();
+    if (!reason && JOB_NOTE_STATUSES[rejecting.status]?.required) {
       toast.error("বাতিলের কারণ লিখুন");
       return;
     }
-    return saveStatus(it, "rejected", reason);
+    return saveStatus(it, rejecting.status, reason);
   };
 
   const saveNote = (it: JobApplicationItem) =>
@@ -359,8 +368,10 @@ export default function JobApplicationList({
                         {it.district} · {it.education}
                         {it.experienceYears !== null ? ` · অভিজ্ঞতা ${it.experienceYears} বছর` : ""} · {fmtDate(it.createdAt)}
                       </p>
-                      {it.status === "rejected" && it.rejectReason && (
-                        <p className="line-clamp-2 break-words text-xs font-semibold text-red-700">বাতিলের কারণ: {it.rejectReason}</p>
+                      {JOB_NOTE_STATUSES[it.status] && it.rejectReason && (
+                        <p className="line-clamp-2 break-words text-xs font-semibold text-red-700">
+                          {JOB_NOTE_STATUSES[it.status]?.shown}: {it.rejectReason}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -381,7 +392,7 @@ export default function JobApplicationList({
                       <MessageCircle size={14} /> WhatsApp
                     </a>
                     <select
-                      value={rejectDraft ? "rejected" : it.status}
+                      value={rejectDraft ? rejectDraft.status : it.status}
                       disabled={busy}
                       onChange={(e) => changeStatus(it, e.target.value)}
                       aria-label="স্ট্যাটাস"
@@ -408,26 +419,26 @@ export default function JobApplicationList({
                 {rejectDraft && (
                   <div className="flex flex-col gap-2 border-t border-red-100 bg-red-50/60 p-3">
                     <label htmlFor={`reject-${it.id}`} className="text-[11px] font-bold text-red-700">
-                      বাতিলের কারণ (আবেদনকারী দেখবেন)
+                      {JOB_NOTE_STATUSES[rejectDraft.status]?.label} (আবেদনকারী দেখবেন)
                     </label>
                     <textarea
                       id={`reject-${it.id}`}
                       value={rejectDraft.reason}
-                      onChange={(e) => setRejecting({ id: it.id, reason: e.target.value })}
+                      onChange={(e) => setRejecting({ id: it.id, reason: e.target.value, status: rejectDraft.status })}
                       maxLength={REJECT_REASON_MAX}
                       rows={2}
                       autoFocus
-                      placeholder="যেমন: প্রয়োজনীয় অভিজ্ঞতা নেই / দেওয়া তথ্য সঠিক পাওয়া যায়নি"
+                      placeholder={JOB_NOTE_STATUSES[rejectDraft.status]?.placeholder}
                       className="w-full rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-red-400"
                     />
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={busy || !rejectDraft.reason.trim()}
+                        disabled={busy || (!!JOB_NOTE_STATUSES[rejectDraft.status]?.required && !rejectDraft.reason.trim())}
                         onClick={() => confirmReject(it)}
                         className="h-9 rounded-md bg-red-600 px-3 text-xs font-bold text-white inline-flex items-center gap-1.5 disabled:opacity-50"
                       >
-                        {busy && <Loader2 className="size-3.5 animate-spin" />} বাতিল নিশ্চিত করুন
+                        {busy && <Loader2 className="size-3.5 animate-spin" />} {JOB_STATUS_LABELS[rejectDraft.status]} — নিশ্চিত করুন
                       </button>
                       <button
                         type="button"
@@ -438,7 +449,7 @@ export default function JobApplicationList({
                         ফিরে যান
                       </button>
                       <span className="text-[11px] font-semibold text-[#5b6784]">
-                        নিশ্চিত করলে আবেদনকারীর কাছে কারণসহ একটি SMS যাবে।
+                        নিশ্চিত করলে আবেদনকারীর কাছে এই লেখাসহ একটি SMS যাবে।
                       </span>
                     </div>
                   </div>
