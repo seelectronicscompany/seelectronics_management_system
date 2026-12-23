@@ -2,7 +2,7 @@
 
 import { db } from "@/db/drizzle";
 import { jobApplications } from "@/db/schema";
-import { verifySession } from "@/lib";
+import { sendSMS, verifySession } from "@/lib";
 import {
   EDUCATION_OPTIONS,
   JOB_STATUSES,
@@ -21,7 +21,7 @@ import { z } from "zod";
 // ---------------------------------------------------------------------------
 // Job applications ("চাকরির আবেদন").
 //  - createJobApplication: PUBLIC (no login) — called by the /job-apply form.
-//    No SMS is sent from here on purpose (an open form is an abuse risk).
+//    Sends one "application received" SMS, capped per day.
 //  - everything else re-checks the admin session server-side.
 // Files go to the private R2 bucket under media/job-applications/<applicationNo>/
 // (photo -> sharp -> webp, CV -> PDF as-is or image -> webp). Only the object
@@ -153,6 +153,26 @@ const deleteKeys = (keys: (string | null | undefined)[]) =>
       .map((k) => deleteObject({ Key: k }).catch(() => {})),
   );
 
+/** Daily ceiling of confirmation SMS, so a flood of fake applications cannot drain the SMS balance. */
+const MAX_CONFIRMATION_SMS_PER_DAY = 200;
+
+/** "Application received" SMS. Never fails the application: errors are logged and swallowed. */
+async function sendConfirmationSms(phone: string, name: string, post: string, applicationNo: string, since: Date) {
+  try {
+    const [{ n }] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(jobApplications)
+      .where(gte(jobApplications.createdAt, since));
+    if (n > MAX_CONFIRMATION_SMS_PER_DAY) return;
+    await sendSMS(
+      phone,
+      `প্রিয় ${name.slice(0, 40)}, এস ই ইলেকট্রনিকস-এ "${post.slice(0, 50)}" পদে আপনার আবেদন গ্রহণ করা হয়েছে। আবেদন নং ${applicationNo}। বাছাই হলে ফোনে জানানো হবে। আবেদনের জন্য কোনো টাকা লাগে না।`,
+    );
+  } catch (e) {
+    console.error("job application confirmation SMS failed:", e);
+  }
+}
+
 // ------------------------------- Public ------------------------------------
 
 export async function createJobApplication(
@@ -248,6 +268,8 @@ export async function createJobApplication(
         if (isUniqueViolation(e) && attempt < 3) continue;
         throw e;
       }
+
+      await sendConfirmationSms(data.phone, data.name, data.post, applicationNo, since);
 
       revalidatePath("/job-applications");
       return {
