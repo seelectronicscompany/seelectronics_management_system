@@ -16,7 +16,7 @@ export default async function JobApplicationsPage() {
     <JobApplicationList
       initialItems={res.success ? res.data : []}
       loadError={res.success ? null : res.message}
-      formUrl={`https://admin.${BRAND_DOMAIN}/job-apply`}
+      formUrl={`https://${BRAND_DOMAIN}/page/job-apply`}
     />
   );
 }

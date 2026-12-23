@@ -28,6 +28,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   }
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return notFound(request);
 
+  const embed = EMBEDDED_APPS[slug];
+  if (embed) return embedShell(request, embed);
+
   let row: typeof sitePages.$inferSelect | undefined;
   try {
     [row] = await db.select().from(sitePages).where(eq(sitePages.slug, slug)).limit(1);
@@ -57,6 +60,40 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
       "Cache-Control": isDraft ? "private, no-store" : "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
       ...(isDraft ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
     },
+  });
+}
+
+/**
+ * Interactive pages (they need this app's JS and server actions) that must still
+ * be reachable under the main site's address: seelectronicsbd.com/page/<slug>.
+ * The proxied document is a tiny shell with a full-screen frame of the real
+ * page, so the visitor never sees the admin host in the address bar.
+ */
+const EMBEDDED_APPS: Record<string, { path: string; title: string; description: string }> = {
+  "job-apply": {
+    path: "/job-apply",
+    title: "অনলাইন চাকরির আবেদন ফর্ম | এস ই ইলেকট্রনিকস বিডি",
+    description: "এস ই ইলেকট্রনিকস বিডি-তে চাকরির জন্য অনলাইনে আবেদন করুন। আবেদন করতে কোনো টাকা লাগে না।",
+  },
+  "job-track": {
+    path: "/job-track",
+    title: "আবেদনের অবস্থা দেখুন | এস ই ইলেকট্রনিকস বিডি",
+    description: "আবেদন নম্বর ও মোবাইল নম্বর দিয়ে আপনার চাকরির আবেদনের বর্তমান অবস্থা দেখুন।",
+  },
+};
+
+function embedShell(request: Request, app: { path: string; title: string; description: string }) {
+  const src = `${sitePageMediaBase(request.url)}${app.path}`;
+  // The query string (?post=…, ?no=…) is copied over in the browser, because the
+  // reverse proxy on the main site does not forward it.
+  const html = `<!DOCTYPE html><html lang="bn"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#0b3d91"><title>${app.title}</title><meta name="description" content="${app.description}"><meta property="og:title" content="${app.title}"><meta property="og:description" content="${app.description}">
+<style>html,body{margin:0;height:100%;background:#eef3fb}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head>
+<body><iframe id="f" title="${app.title}" allow="clipboard-write"></iframe>
+<script>document.getElementById("f").src=${JSON.stringify(src)}+location.search;</script>
+<noscript><p style="padding:20px;font-family:sans-serif"><a href="${src}">ফর্মটি খুলুন</a></p></noscript></body></html>`;
+  return new Response(html, {
+    status: 200,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, s-maxage=300" },
   });
 }
 
