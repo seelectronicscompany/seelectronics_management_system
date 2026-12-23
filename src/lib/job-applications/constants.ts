@@ -33,6 +33,26 @@ export const JOB_STATUS_HINTS: Record<JobApplicationStatus, string> = {
   rejected: "দুঃখিত, আপনার আবেদনটি বাতিল করা হয়েছে।",
 };
 
+/** Sub-title of a pipeline step that is already finished / not reached yet (tracking page). */
+export const JOB_STEP_DONE: Record<JobApplicationStatus, string> = {
+  pending: "আপনার আবেদন আমরা পেয়েছি।",
+  processing: "আবেদনের তথ্য যাচাই-বাছাই শেষ হয়েছে।",
+  address_check: "আপনার ঠিকানা যাচাই সম্পন্ন হয়েছে।",
+  nid_check: "জাতীয় পরিচয়পত্র যাচাই সম্পন্ন হয়েছে।",
+  interview: "ইন্টারভিউ সম্পন্ন হয়েছে।",
+  hired: "আপনাকে নিয়োগ দেওয়া হয়েছে।",
+  rejected: "",
+};
+export const JOB_STEP_UPCOMING: Record<JobApplicationStatus, string> = {
+  pending: "আবেদন জমা হওয়ার পর এই ধাপ শুরু হয়।",
+  processing: "আবেদনের তথ্য যাচাই-বাছাই করা হবে।",
+  address_check: "আপনার দেওয়া ঠিকানা যাচাই করা হবে।",
+  nid_check: "জাতীয় পরিচয়পত্রের তথ্য যাচাই করা হবে।",
+  interview: "বাছাই হলে এসএমএস ও ফোন কলে ইন্টারভিউর জন্য ডাকা হবে।",
+  hired: "ইন্টারভিউতে উত্তীর্ণ হলে নিয়োগ দেওয়া হবে।",
+  rejected: "",
+};
+
 /** The ordered steps of a successful application. "rejected" is off-pipeline. */
 export const JOB_PIPELINE = [
   "pending",

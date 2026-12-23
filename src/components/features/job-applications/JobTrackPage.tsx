@@ -7,8 +7,13 @@ import {
   JOB_PIPELINE,
   JOB_STATUS_HINTS,
   JOB_STATUS_LABELS,
+  JOB_STEP_DONE,
+  JOB_STEP_UPCOMING,
 } from "@/lib/job-applications/constants";
-import { Check, CircleX, ClipboardList, FilePlus2, Loader2, PhoneCall, Search, UserRound } from "lucide-react";
+import {
+  BadgeCheck, Check, CircleX, ClipboardList, FileCheck2, FilePlus2, IdCard, Loader2, MapPin, MessagesSquare,
+  PhoneCall, Search, Send, UserRound,
+} from "lucide-react";
 import { useState, useTransition } from "react";
 import { AppHeader, CardHead } from "./JobApplyPage";
 
@@ -34,7 +39,40 @@ function Info({ label, value, ltr }: { label: string; value: string; ltr?: boole
   );
 }
 
-/** Vertical timeline of the pipeline: done (green) / current (blue) / upcoming (grey). */
+/** Heading + "n of 6 steps" bar above the timeline. */
+function Progress({ status }: { status: JobTrackResult["status"] }) {
+  const idx = Math.max(0, (JOB_PIPELINE as readonly string[]).indexOf(status));
+  const doneCount = status === "hired" ? JOB_PIPELINE.length : idx;
+  const pct = Math.round(((status === "hired" ? JOB_PIPELINE.length : idx + 0.5) / JOB_PIPELINE.length) * 100);
+  return (
+    <div className="mb-3.5">
+      <div className="flex items-end justify-between gap-2">
+        <div>
+          <h2 className="text-[15.5px] font-extrabold leading-tight text-[#0b3d91]">আবেদনের অগ্রগতি</h2>
+          <p className="text-[12.5px] font-medium text-[#5b6784]">প্রতিটি ধাপ শেষ হলে এখানে সবুজ চিহ্ন দেখাবে।</p>
+        </div>
+        <span className="shrink-0 text-[12.5px] font-extrabold text-[#12753a]">
+          {doneCount.toLocaleString("bn-BD")}/{JOB_PIPELINE.length.toLocaleString("bn-BD")} ধাপ সম্পন্ন
+        </span>
+      </div>
+      <div className="mt-2 h-2 rounded-full bg-[#e8edf5] overflow-hidden">
+        <div className="h-full rounded-full bg-[linear-gradient(90deg,#1a9c4b,#1f7cf0)]" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+const STEP_ICONS = {
+  pending: Send,
+  processing: FileCheck2,
+  address_check: MapPin,
+  nid_check: IdCard,
+  interview: MessagesSquare,
+  hired: BadgeCheck,
+} as const;
+
+/** Vertical timeline of the pipeline: every step shows a title and a sub-title
+ *  (done = green, current = blue with its date, upcoming = grey). */
 function Timeline({ result }: { result: JobTrackResult }) {
   const currentIndex = Math.max(0, (JOB_PIPELINE as readonly string[]).indexOf(result.status));
   const finished = result.status === "hired";
@@ -47,47 +85,60 @@ function Timeline({ result }: { result: JobTrackResult }) {
         const isCurrent = i === currentIndex;
         const done = i < currentIndex || (isCurrent && finished);
         const upcoming = i > currentIndex;
+        const Icon = STEP_ICONS[step];
+        const sub = done && !isCurrent ? JOB_STEP_DONE[step] : isCurrent ? JOB_STATUS_HINTS[step] : JOB_STEP_UPCOMING[step];
         return (
           <li key={step} className="flex gap-3" aria-current={isCurrent ? "step" : undefined}>
             <div className="flex flex-col items-center">
               <span
-                className={`size-8 rounded-full flex items-center justify-center shrink-0 text-[13px] font-extrabold ${
+                className={`size-10 rounded-full flex items-center justify-center shrink-0 ${
                   done
-                    ? "bg-[#1a9c4b] text-white"
+                    ? "bg-[#1a9c4b] text-white shadow-[0_4px_10px_rgba(26,156,75,0.30)]"
                     : isCurrent
-                      ? "bg-[#1f7cf0] text-white ring-4 ring-[#1f7cf0]/20"
-                      : "bg-[#eef1f6] text-[#9aa4b8] border border-[#dfe6f2]"
+                      ? "bg-[#1f7cf0] text-white ring-4 ring-[#1f7cf0]/20 shadow-[0_4px_12px_rgba(31,124,240,0.35)]"
+                      : "bg-[#f1f4f9] text-[#a3adc0] border border-[#dfe6f2]"
                 }`}
               >
-                {done ? <Check size={17} strokeWidth={3.5} /> : isCurrent ? <span className="size-2.5 rounded-full bg-white" /> : null}
+                {done ? <Check size={19} strokeWidth={3.2} /> : <Icon size={18} />}
               </span>
-              {!isLast && <span className={`w-0.5 flex-1 min-h-5 ${i < currentIndex ? "bg-[#1a9c4b]" : "bg-[#dfe6f2]"}`} />}
+              {!isLast && <span className={`w-0.5 flex-1 min-h-4 ${i < currentIndex ? "bg-[#1a9c4b]" : "bg-[#dfe6f2]"}`} />}
             </div>
-            <div className={`min-w-0 flex-1 ${isLast ? "" : "pb-4"} pt-1`}>
-              <p
-                className={`text-[15px] leading-tight ${
-                  upcoming ? "font-semibold text-[#9aa4b8]" : isCurrent ? "font-extrabold text-[#0b3d91]" : "font-bold text-[#16213a]"
-                } ${isCurrent && finished ? "!text-[#12753a]" : ""}`}
+            <div className={`min-w-0 flex-1 ${isLast ? "" : "pb-3.5"}`}>
+              <div
+                className={`rounded-lg border px-3 py-2.5 ${
+                  done
+                    ? "border-[#cfeedb] bg-[#f1fbf5]"
+                    : isCurrent
+                      ? "border-[#bcd6fb] bg-[#eef4fd] shadow-[0_4px_12px_rgba(31,124,240,0.10)]"
+                      : "border-[#e8edf5] bg-[#fafbfd]"
+                }`}
               >
-                {JOB_STATUS_LABELS[step]}
-                {isCurrent && !finished && (
-                  <span className="ml-2 rounded-md bg-[#e8f1ff] px-1.5 py-0.5 align-middle text-[10.5px] font-extrabold text-[#0b3d91]">
-                    বর্তমান অবস্থা
+                <div className="flex items-center justify-between gap-2">
+                  <p
+                    className={`text-[15.5px] leading-tight ${
+                      upcoming ? "font-bold text-[#8a94a8]" : done ? "font-extrabold text-[#12753a]" : "font-extrabold text-[#0b3d91]"
+                    }`}
+                  >
+                    <span className="mr-1.5 text-[12px] font-bold opacity-70">ধাপ {(i + 1).toLocaleString("bn-BD")}</span>
+                    {JOB_STATUS_LABELS[step]}
+                  </p>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-extrabold ${
+                      done ? "bg-[#1a9c4b] text-white" : isCurrent ? "bg-[#1f7cf0] text-white" : "bg-[#e8edf5] text-[#7a859b]"
+                    }`}
+                  >
+                    {done ? "সম্পন্ন" : isCurrent ? "চলছে" : "বাকি"}
                   </span>
-                )}
-              </p>
-              {isCurrent && (
-                <div
-                  className={`mt-1.5 rounded-md border px-2.5 py-2 ${
-                    finished ? "border-[#bfe8cf] bg-[#e9f9ef]" : "border-[#cfe0fb] bg-[#eef4fd]"
+                </div>
+                <p
+                  className={`mt-1 text-[13.5px] font-medium leading-relaxed ${
+                    upcoming ? "text-[#8a94a8]" : done ? "text-[#2c5c40]" : "text-[#26324d]"
                   }`}
                 >
-                  <p className={`text-[13.5px] font-medium leading-relaxed ${finished ? "text-[#0f5c2e]" : "text-[#26324d]"}`}>
-                    {JOB_STATUS_HINTS[step]}
-                  </p>
-                  {currentDate && <p className="mt-0.5 text-[11.5px] font-bold text-[#5b6784]">তারিখ: {currentDate}</p>}
-                </div>
-              )}
+                  {sub}
+                </p>
+                {isCurrent && currentDate && <p className="mt-1 text-[11.5px] font-bold text-[#5b6784]">তারিখ: {currentDate}</p>}
+              </div>
             </div>
           </li>
         );
@@ -142,6 +193,7 @@ export default function JobTrackPage({ initialNo, hotline }: { initialNo: string
             <span className="flex flex-col gap-0.5 leading-tight min-w-0">
               <span className="text-[13px] font-medium text-white/85">এস ই ইলেকট্রনিকস বিডি</span>
               <h1 className="text-[clamp(18px,5.4vw,23px)] font-bold leading-snug">আবেদনের অবস্থা দেখুন</h1>
+              <span className="text-[12.5px] font-medium leading-snug text-white/85">আবেদন নম্বর ও মোবাইল নম্বর দিয়ে প্রতিটি ধাপ দেখুন</span>
             </span>
           </div>
         </section>
@@ -207,9 +259,32 @@ export default function JobTrackPage({ initialNo, hotline }: { initialNo: string
           >
             <CardHead icon={<UserRound size={15} />} title="আবেদনের তথ্য" />
             <div className="p-3 flex flex-col gap-4">
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
-                <Info label="নাম" value={result.name} />
-                <Info label="পদ" value={result.post} />
+              <div className="flex items-center gap-3">
+                <span className="size-[76px] shrink-0 overflow-hidden rounded-xl border-2 border-[#cfe0fb] bg-[#eef4fd] flex items-center justify-center text-[#7f9bd0] shadow-[0_4px_12px_rgba(11,61,145,0.12)]">
+                  {result.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={result.photoUrl} alt="" className="size-full object-cover" />
+                  ) : (
+                    <UserRound size={34} />
+                  )}
+                </span>
+                <div className="min-w-0 flex flex-col gap-1">
+                  <p className="text-[17px] font-extrabold leading-tight text-[#16213a] break-words">{result.name}</p>
+                  <p className="text-[13.5px] font-bold text-[#3d4a63] break-words">{result.post}</p>
+                  <span
+                    className={`self-start rounded-full px-2.5 py-1 text-[12px] font-extrabold ${
+                      result.status === "rejected"
+                        ? "bg-[#fdecee] text-[#b4232f]"
+                        : result.status === "hired"
+                          ? "bg-[#e9f9ef] text-[#12753a]"
+                          : "bg-[#e8f1ff] text-[#0b3d91]"
+                    }`}
+                  >
+                    বর্তমান অবস্থা: {JOB_STATUS_LABELS[result.status]}
+                  </span>
+                </div>
+              </div>
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-3 rounded-lg bg-[#f6f9fe] border border-[#e3ebf7] p-2.5">
                 <Info label="আবেদন নম্বর" value={result.applicationNo} ltr />
                 <Info label="আবেদনের তারিখ" value={fmtDate(result.createdAt)} />
               </dl>
@@ -232,7 +307,7 @@ export default function JobTrackPage({ initialNo, hotline }: { initialNo: string
                   </div>
                 ) : (
                   <>
-                    <h2 className="mb-3 text-[14.5px] font-extrabold text-[#0b3d91]">আবেদনের অগ্রগতি</h2>
+                    <Progress status={result.status} />
                     <Timeline result={result} />
                   </>
                 )}

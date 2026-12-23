@@ -313,6 +313,8 @@ export type JobTrackResult = {
   rejectReason: string | null;
   createdAt: Date;
   statusUpdatedAt: Date | null;
+  /** Short-lived signed URL of the applicant's own photo (null = none). */
+  photoUrl: string | null;
 };
 
 const TRACK_NOT_FOUND = { success: false as const, message: "আবেদন নম্বর বা মোবাইল নম্বর মিলছে না।" };
@@ -337,6 +339,7 @@ export async function trackJobApplication(applicationNo: string, phone: string) 
         rejectReason: jobApplications.rejectReason,
         createdAt: jobApplications.createdAt,
         statusUpdatedAt: jobApplications.statusUpdatedAt,
+        photoKey: jobApplications.photoKey,
       })
       .from(jobApplications)
       .where(and(eq(jobApplications.applicationNo, parsed.data.applicationNo), eq(jobApplications.phone, parsed.data.phone)))
@@ -344,7 +347,10 @@ export async function trackJobApplication(applicationNo: string, phone: string) 
     if (!row) return TRACK_NOT_FOUND;
 
     const status = asStatus(row.status);
-    const data: JobTrackResult = { ...row, status, rejectReason: status === "rejected" ? row.rejectReason : null };
+    const { photoKey, ...rest } = row;
+    // The applicant's own photo (short-lived signed URL) — shown on their tracking card.
+    const photoUrl = await signed(photoKey);
+    const data: JobTrackResult = { ...rest, status, photoUrl, rejectReason: status === "rejected" ? row.rejectReason : null };
     return { success: true as const, data };
   } catch (error) {
     console.error("trackJobApplication error:", error);
@@ -382,12 +388,31 @@ async function sendStatusSms(a: {
 }) {
   try {
     const reason = a.status === "rejected" && a.rejectReason ? ` কারণ: ${a.rejectReason.slice(0, 160)}।` : "";
+    const name = a.name.slice(0, 40);
     await sendSMS(
       a.phone,
-      `প্রিয় ${a.name.slice(0, 40)}, এস ই ইলেকট্রনিকস-এ আপনার আবেদন (${a.applicationNo}) এর বর্তমান অবস্থা: ${JOB_STATUS_LABELS[a.status]}।${reason} বিস্তারিত: ${JOB_TRACK_URL}`,
+      a.status === "interview"
+        ? `অভিনন্দন ${name}! এস ই ইলেকট্রনিকস-এ আপনার আবেদন (${a.applicationNo}) ইন্টারভিউর জন্য বাছাই হয়েছে। সময় ও স্থান জানাতে আমরা শীঘ্রই ফোন করব, ফোন খোলা রাখুন। বিস্তারিত: ${JOB_TRACK_URL}`
+        : `প্রিয় ${name}, এস ই ইলেকট্রনিকস-এ আপনার আবেদন (${a.applicationNo}) এর বর্তমান অবস্থা: ${JOB_STATUS_LABELS[a.status]}।${reason} বিস্তারিত: ${JOB_TRACK_URL}`,
     );
   } catch (e) {
     console.error("job application status SMS failed:", e);
+  }
+}
+
+/**
+ * Interview voice call to the applicant. MRAM plays a pre-recorded broadcast, so
+ * this only runs once the recording's id is set in MRAM_VOICE_JOB_INTERVIEW_ID.
+ * Never fails the update.
+ */
+async function sendInterviewVoiceCall(phone: string) {
+  try {
+    const id = Number(process.env.MRAM_VOICE_JOB_INTERVIEW_ID);
+    if (!Number.isInteger(id) || id <= 0) return;
+    const { sendVoiceCall } = await import("@/lib/mram");
+    await sendVoiceCall(phone, id, "Job interview call");
+  } catch (e) {
+    console.error("job interview voice call failed:", e);
   }
 }
 
@@ -518,6 +543,7 @@ export async function updateJobApplication(
         status,
         rejectReason: row.rejectReason,
       });
+      if (status === "interview") await sendInterviewVoiceCall(current.phone);
     }
 
     revalidatePath("/job-applications");
