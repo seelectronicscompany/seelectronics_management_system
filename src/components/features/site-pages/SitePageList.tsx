@@ -18,6 +18,7 @@ const TEMPLATE_LINKS: [key: string, label: string][] = [
   ["ips-care", "IPS কেয়ার"],
   ["warranty", "ওয়ারেন্টি"],
   ["job", "নিয়োগ বিজ্ঞপ্তি"],
+  ["usage-guide", "ব্যবহারবিধি"],
 ];
 
 export default function SitePageList({

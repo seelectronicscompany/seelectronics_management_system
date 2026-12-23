@@ -7,12 +7,16 @@ import {
 } from "@/actions/jobApplicationActions";
 import {
   GENDER_LABELS,
+  JOB_PIPELINE,
   JOB_STATUSES,
   JOB_STATUS_LABELS,
+  JOB_TRACK_URL,
+  REJECT_REASON_MAX,
   type JobApplicationStatus,
 } from "@/lib/job-applications/constants";
 import {
   Briefcase,
+  Check,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -30,8 +34,10 @@ import { useMemo, useState } from "react";
 import { toast } from "react-toastify";
 
 const STATUS_STYLE: Record<JobApplicationStatus, string> = {
-  new: "bg-blue-100 text-blue-700",
-  shortlisted: "bg-amber-100 text-amber-800",
+  pending: "bg-blue-100 text-blue-700",
+  processing: "bg-amber-100 text-amber-800",
+  address_check: "bg-cyan-100 text-cyan-800",
+  nid_check: "bg-indigo-100 text-indigo-700",
   interview: "bg-violet-100 text-violet-700",
   hired: "bg-emerald-100 text-emerald-700",
   rejected: "bg-red-100 text-red-700",
@@ -52,6 +58,60 @@ function Detail({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
+/** Compact horizontal pipeline (done / current / upcoming), or a red banner when rejected. */
+function StatusTracker({ status, rejectReason }: { status: JobApplicationStatus; rejectReason: string | null }) {
+  if (status === "rejected") {
+    return (
+      <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2">
+        <p className="text-sm font-bold text-red-700">বাতিল</p>
+        <p className="whitespace-pre-wrap break-words text-xs font-semibold text-red-700">
+          কারণ: {rejectReason || "কারণ লেখা হয়নি"}
+        </p>
+      </div>
+    );
+  }
+  const current = Math.max(0, (JOB_PIPELINE as readonly string[]).indexOf(status));
+  const finished = status === "hired";
+  return (
+    <ol className="flex items-start overflow-x-auto rounded-md border border-[#dfe6f2] bg-white px-2 py-2.5">
+      {JOB_PIPELINE.map((step, i) => {
+        const done = i < current || (i === current && finished);
+        const isCurrent = i === current && !finished;
+        return (
+          <li key={step} className="flex min-w-[76px] flex-1 flex-col items-center gap-1" aria-current={i === current ? "step" : undefined}>
+            <div className="flex w-full items-center">
+              <span className={`h-0.5 flex-1 ${i === 0 ? "bg-transparent" : i <= current ? "bg-emerald-500" : "bg-[#dfe6f2]"}`} />
+              <span
+                className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                  done
+                    ? "bg-emerald-500 text-white"
+                    : isCurrent
+                      ? "bg-[#0b3d91] text-white ring-4 ring-[#0b3d91]/15"
+                      : "border border-[#cdd8ec] bg-[#f7f9fd] text-[#9aa6bf]"
+                }`}
+              >
+                {done ? <Check size={13} strokeWidth={3.5} /> : i + 1}
+              </span>
+              <span
+                className={`h-0.5 flex-1 ${
+                  i === JOB_PIPELINE.length - 1 ? "bg-transparent" : i < current ? "bg-emerald-500" : "bg-[#dfe6f2]"
+                }`}
+              />
+            </div>
+            <span
+              className={`px-0.5 text-center text-[11px] leading-tight ${
+                isCurrent ? "font-bold text-[#0b3d91]" : done ? "font-bold text-emerald-700" : "font-semibold text-[#9aa6bf]"
+              }`}
+            >
+              {JOB_STATUS_LABELS[step]}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export default function JobApplicationList({
   initialItems,
   loadError,
@@ -66,6 +126,8 @@ export default function JobApplicationList({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  /** The application whose "rejected" choice is waiting for a reason (not saved yet). */
+  const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null);
   const [status, setStatus] = useState<JobApplicationStatus | "">("");
   const [post, setPost] = useState("");
   const [q, setQ] = useState("");
@@ -103,14 +165,41 @@ export default function JobApplicationList({
     }
   };
 
-  const changeStatus = (it: JobApplicationItem, next: string) =>
+  const saveStatus = (it: JobApplicationItem, next: string, rejectReason?: string) =>
     run(it.id, async () => {
-      const res = await updateJobApplication(it.id, { status: next });
+      const res = await updateJobApplication(it.id, { status: next, rejectReason });
       if (res.success) {
-        setItems((l) => l.map((x) => (x.id === it.id ? { ...x, status: res.data.status, updatedAt: res.data.updatedAt } : x)));
+        const d = res.data;
+        setItems((l) =>
+          l.map((x) =>
+            x.id === it.id
+              ? { ...x, status: d.status, rejectReason: d.rejectReason, statusUpdatedAt: d.statusUpdatedAt, updatedAt: d.updatedAt }
+              : x,
+          ),
+        );
+        setRejecting((r) => (r?.id === it.id ? null : r));
         toast.success(res.message);
       } else toast.error(res.message);
     });
+
+  /** "Rejected" is not saved straight away: it first asks for the reason the applicant will see. */
+  const changeStatus = (it: JobApplicationItem, next: string) => {
+    if (next === "rejected") {
+      setRejecting({ id: it.id, reason: it.rejectReason ?? "" });
+      return;
+    }
+    setRejecting((r) => (r?.id === it.id ? null : r));
+    if (next !== it.status) return saveStatus(it, next);
+  };
+
+  const confirmReject = (it: JobApplicationItem) => {
+    const reason = (rejecting?.id === it.id ? rejecting.reason : "").trim();
+    if (!reason) {
+      toast.error("বাতিলের কারণ লিখুন");
+      return;
+    }
+    return saveStatus(it, "rejected", reason);
+  };
 
   const saveNote = (it: JobApplicationItem) =>
     run(it.id, async () => {
@@ -133,6 +222,12 @@ export default function JobApplicationList({
     });
   };
 
+  const copyTrackLink = () =>
+    navigator.clipboard?.writeText(JOB_TRACK_URL).then(
+      () => toast.success("ট্র্যাকিং লিংক কপি হয়েছে"),
+      () => toast.error("কপি করা যায়নি"),
+    );
+
   const copyFormLink = () =>
     navigator.clipboard?.writeText(formUrl).then(
       () => toast.success("ফর্মের লিংক কপি হয়েছে"),
@@ -147,7 +242,7 @@ export default function JobApplicationList({
             <Briefcase size={22} className="text-[#0b3d91]" /> চাকরির আবেদন
           </h2>
           <p className="mt-0.5 text-xs text-[#5b6784]">
-            মোট {items.length}টি আবেদন · নতুন {counts.new}টি — অনলাইন আবেদন ফর্ম থেকে জমা পড়া আবেদন
+            মোট {items.length}টি আবেদন · পেন্ডিং {counts.pending}টি — অনলাইন আবেদন ফর্ম থেকে জমা পড়া আবেদন
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -157,6 +252,14 @@ export default function JobApplicationList({
             className="h-10 rounded-md border border-[#cdd8ec] bg-white px-3 text-sm font-bold inline-flex items-center gap-1.5"
           >
             <Copy size={15} /> ফর্মের লিংক কপি
+          </button>
+          <button
+            type="button"
+            onClick={copyTrackLink}
+            title={JOB_TRACK_URL}
+            className="h-10 rounded-md border border-[#cdd8ec] bg-white px-3 text-sm font-bold inline-flex items-center gap-1.5"
+          >
+            <Copy size={15} /> ট্র্যাকিং লিংক কপি
           </button>
           <a
             href="/job-apply"
@@ -229,6 +332,7 @@ export default function JobApplicationList({
             const open = openId === it.id;
             const note = notes[it.id] ?? it.adminNote ?? "";
             const noteDirty = note.trim() !== (it.adminNote ?? "");
+            const rejectDraft = rejecting?.id === it.id ? rejecting : null;
             return (
               <li key={it.id} className="rounded-md border border-[#dfe6f2] bg-white">
                 <div className="flex flex-col gap-3 p-3 md:flex-row md:items-center">
@@ -255,6 +359,9 @@ export default function JobApplicationList({
                         {it.district} · {it.education}
                         {it.experienceYears !== null ? ` · অভিজ্ঞতা ${it.experienceYears} বছর` : ""} · {fmtDate(it.createdAt)}
                       </p>
+                      {it.status === "rejected" && it.rejectReason && (
+                        <p className="line-clamp-2 break-words text-xs font-semibold text-red-700">বাতিলের কারণ: {it.rejectReason}</p>
+                      )}
                     </div>
                   </div>
 
@@ -274,7 +381,7 @@ export default function JobApplicationList({
                       <MessageCircle size={14} /> WhatsApp
                     </a>
                     <select
-                      value={it.status}
+                      value={rejectDraft ? "rejected" : it.status}
                       disabled={busy}
                       onChange={(e) => changeStatus(it, e.target.value)}
                       aria-label="স্ট্যাটাস"
@@ -298,8 +405,48 @@ export default function JobApplicationList({
                   </div>
                 </div>
 
+                {rejectDraft && (
+                  <div className="flex flex-col gap-2 border-t border-red-100 bg-red-50/60 p-3">
+                    <label htmlFor={`reject-${it.id}`} className="text-[11px] font-bold text-red-700">
+                      বাতিলের কারণ (আবেদনকারী দেখবেন)
+                    </label>
+                    <textarea
+                      id={`reject-${it.id}`}
+                      value={rejectDraft.reason}
+                      onChange={(e) => setRejecting({ id: it.id, reason: e.target.value })}
+                      maxLength={REJECT_REASON_MAX}
+                      rows={2}
+                      autoFocus
+                      placeholder="যেমন: প্রয়োজনীয় অভিজ্ঞতা নেই / দেওয়া তথ্য সঠিক পাওয়া যায়নি"
+                      className="w-full rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-red-400"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy || !rejectDraft.reason.trim()}
+                        onClick={() => confirmReject(it)}
+                        className="h-9 rounded-md bg-red-600 px-3 text-xs font-bold text-white inline-flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        {busy && <Loader2 className="size-3.5 animate-spin" />} বাতিল নিশ্চিত করুন
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setRejecting(null)}
+                        className="h-9 rounded-md border border-[#cdd8ec] bg-white px-3 text-xs font-bold text-[#16213a] disabled:opacity-60"
+                      >
+                        ফিরে যান
+                      </button>
+                      <span className="text-[11px] font-semibold text-[#5b6784]">
+                        নিশ্চিত করলে আবেদনকারীর কাছে কারণসহ একটি SMS যাবে।
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 {open && (
                   <div className="flex flex-col gap-4 border-t border-[#eef1f6] bg-[#fafcff] p-3">
+                    <StatusTracker status={it.status} rejectReason={it.rejectReason} />
                     <div className="flex flex-col gap-4 sm:flex-row">
                       {it.photoUrl && (
                         <a href={it.photoUrl} target="_blank" rel="noreferrer" className="shrink-0 self-start" title="ছবি বড় করে দেখুন">
@@ -322,6 +469,7 @@ export default function JobApplicationList({
                         <Detail label="বর্তমান পেশা" value={it.currentJob} />
                         <Detail label="প্রত্যাশিত বেতন" value={it.expectedSalary} />
                         <Detail label="বিজ্ঞপ্তির পেজ" value={it.pageSlug} />
+                        <Detail label="স্ট্যাটাস পরিবর্তনের সময়" value={it.statusUpdatedAt ? fmtDate(it.statusUpdatedAt) : ""} />
                         <div className="col-span-2 lg:col-span-3">
                           <Detail label="বর্তমান ঠিকানা" value={it.address} />
                         </div>

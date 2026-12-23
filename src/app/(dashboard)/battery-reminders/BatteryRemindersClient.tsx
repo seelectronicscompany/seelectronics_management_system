@@ -3,6 +3,7 @@
 import {
   sendBatteryReminderToSelected,
   sendUserManualSmsToSelected,
+  sendCustomSmsToSelected,
 } from "@/actions";
 import { sendBulkVoiceCallToSelected, sendCustomVoiceCallToSelected } from "@/actions/voiceReminderActions";
 import Modal from "@/components/ui/Modal";
@@ -37,6 +38,8 @@ export default function BatteryRemindersClient({
   const [openMenu, setOpenMenu] = useState<"sms" | "voice" | "custom" | null>(null);
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [customVoiceId, setCustomVoiceId] = useState("");
+  const [showCustomSms, setShowCustomSms] = useState(false);
+  const [customSms, setCustomSms] = useState("");
   const [isCategoryPending, startCategoryTransition] = useTransition();
 
   const router = useRouter();
@@ -223,6 +226,43 @@ export default function BatteryRemindersClient({
           >
             {loadingAction === "manual-sms" ? "Sending..." : "ব্যবহারবিধি এসএমএস"}
           </button>
+          <button
+            type="button"
+            disabled={loadingAction !== null}
+            onClick={() => setShowCustomSms((v) => !v)}
+            className="w-full rounded-md bg-blue-700 px-4 py-3 font-bold text-white disabled:bg-gray-400"
+          >
+            নিজের লেখা এসএমএস
+          </button>
+          {showCustomSms && (
+            <div className="grid gap-2 rounded-md border border-blue-200 bg-blue-50 p-3">
+              <label htmlFor="custom-sms-text" className="text-sm font-bold text-gray-700">
+                এসএমএস-এর লেখা ({selectedIds.length} জন গ্রাহকের কাছে যাবে)
+              </label>
+              <textarea
+                id="custom-sms-text"
+                value={customSms}
+                onChange={(e) => setCustomSms(e.target.value)}
+                maxLength={600}
+                rows={5}
+                placeholder="এখানে আপনার বার্তা লিখুন…"
+                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-gray-500">{customSms.length}/600 অক্ষর</span>
+                <button
+                  type="button"
+                  disabled={loadingAction !== null || customSms.trim().length < 3}
+                  onClick={() =>
+                    sendCampaign("custom-sms", () => sendCustomSmsToSelected(selectedIds, customSms))
+                  }
+                  className="rounded-md bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:bg-gray-400"
+                >
+                  {loadingAction === "custom-sms" ? "Sending..." : "পাঠান"}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
 

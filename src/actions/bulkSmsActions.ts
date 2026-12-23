@@ -263,3 +263,39 @@ export async function sendUserManualSmsToSelected(customerIds: string[]) {
     return { success: false, message: "Failed to send User Manual SMS." };
   }
 }
+
+/** Maximum length of an admin-typed SMS (about 4 Bangla SMS parts). */
+const CUSTOM_SMS_MAX = 600;
+
+/** Send a message the admin typed in the box to the selected customers. */
+export async function sendCustomSmsToSelected(customerIds: string[], text: string) {
+  try {
+    const session = await verifySession(false, "admin");
+    if (!session) return { success: false, message: "Unauthorized" };
+
+    const message = String(text || "").replace(/\r\n/g, "\n").trim();
+    if (message.length < 3) return { success: false, message: "এসএমএস-এর লেখা দিন।" };
+    if (message.length > CUSTOM_SMS_MAX) {
+      return { success: false, message: `লেখা অনেক বড় (সর্বোচ্চ ${CUSTOM_SMS_MAX} অক্ষর)।` };
+    }
+
+    const uniqueCustomerIds = [...new Set((customerIds || []).filter(Boolean))];
+    if (uniqueCustomerIds.length === 0) {
+      return { success: false, message: "No customers selected." };
+    }
+
+    const selectedCustomers = await db.query.customers.findMany({
+      where: inArray(customers.customerId, uniqueCustomerIds),
+      columns: { phone: true },
+    });
+
+    if (!selectedCustomers.length) {
+      return { success: false, message: "Selected customers not found." };
+    }
+
+    return sendSmsToCustomers(selectedCustomers, message);
+  } catch (error) {
+    console.error("Error sending custom SMS to selected:", error);
+    return { success: false, message: "Failed to send SMS." };
+  }
+}

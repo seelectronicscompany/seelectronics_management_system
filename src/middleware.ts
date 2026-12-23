@@ -17,7 +17,6 @@ const adminProtectedRoutes = [
     '/seller-payments',
     '/suppliers',
     '/lottery-manage',
-    '/app-store-manage',
     '/pages-manage',
     '/job-applications',
 ];
@@ -70,18 +69,8 @@ export async function middleware(request: NextRequest) {
             return NextResponse.redirect(new URL(portalHome[sub], request.url));
         }
     }
-    // SE App Store (apps.<brand domain>): the bare root shows the public store.
-    // The store (/app-store/**) is fully public: no login redirect, and link-
-    // preview bots are allowed so shared app links show a preview.
     {
-        const host = (request.headers.get('host') || '').toLowerCase();
         const storePath = request.nextUrl.pathname;
-        if (host.split('.')[0] === 'apps' && storePath === '/') {
-            return NextResponse.rewrite(new URL('/app-store', request.url));
-        }
-        if (storePath === '/app-store' || storePath.startsWith('/app-store/')) {
-            return NextResponse.next();
-        }
         // Page Builder (পেজ বিল্ডার): /p/<slug> pages are fully public (no login,
         // link-preview bots allowed). /page/<slug> — the address used on the main
         // site's reverse proxy — also works here, so links between pages resolve
@@ -96,7 +85,8 @@ export async function middleware(request: NextRequest) {
         }
         // Public online job application form (linked from the job circular page):
         // no login, and link-preview bots are allowed so a shared link shows a preview.
-        if (storePath === '/job-apply') {
+        // /job-track: the applicant checks the status of their own application.
+        if (storePath === '/job-apply' || storePath === '/job-track') {
             return NextResponse.next();
         }
     }

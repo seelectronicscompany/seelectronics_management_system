@@ -2216,9 +2216,13 @@ export const jobApplications = pgTable(
     expectedSalary: varchar({ length: 60 }),
     photoKey: text(),
     cvKey: text(),
-    /** 'new' | 'shortlisted' | 'interview' | 'hired' | 'rejected' */
-    status: varchar({ length: 16 }).default("new").notNull(),
+    /** 'pending' | 'processing' | 'address_check' | 'nid_check' | 'interview' | 'hired' | 'rejected' */
+    status: varchar({ length: 20 }).default("pending").notNull(),
     adminNote: text(),
+    /** Why the application was rejected — shown to the applicant on the tracking page. */
+    rejectReason: text(),
+    /** When the status last really changed (null = never moved from the initial status). */
+    statusUpdatedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
   },

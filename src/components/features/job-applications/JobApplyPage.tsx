@@ -1,6 +1,7 @@
 "use client";
 
 import { useThemeColor } from "@/hooks";
+import { JOB_TRACK_URL } from "@/lib/job-applications/constants";
 import {
   ArrowLeft,
   Briefcase,
@@ -11,6 +12,7 @@ import {
   Headset,
   PhoneCall,
   ScrollText,
+  Search,
   Send,
   ShieldAlert,
 } from "lucide-react";
@@ -37,7 +39,7 @@ const TERMS = [
 const BN = "০১২৩৪৫৬৭৮৯";
 const bn = (n: number) => String(n).replace(/\d/g, (d) => BN[Number(d)]);
 
-function AppHeader({ hotline }: { hotline: string }) {
+export function AppHeader({ hotline }: { hotline: string }) {
   return (
     <header className="bg-[#0b3d91] bg-[radial-gradient(120%_90%_at_10%_0%,#1b5fd0_0%,#0b3d91_55%,#072a66_100%)] text-white">
       <div className="max-w-[720px] mx-auto px-3 h-[56px] flex items-center gap-2.5">
@@ -58,7 +60,7 @@ function AppHeader({ hotline }: { hotline: string }) {
   );
 }
 
-function CardHead({ icon, title }: { icon: React.ReactNode; title: string }) {
+export function CardHead({ icon, title }: { icon: React.ReactNode; title: string }) {
   return (
     <div className="flex items-center gap-2.5 px-3 py-2.5 bg-[#eef4fd] border-b border-[#dfe8f7]">
       <span className="size-7 rounded-full bg-[#0b3d91] text-white flex items-center justify-center shrink-0">{icon}</span>
@@ -107,15 +109,25 @@ function SuccessDialog({ applicationNo, backUrl, backLabel }: { applicationNo: s
         </div>
 
         <p className="text-[13px] leading-relaxed font-medium text-[#3d4a63]">
-          নম্বরটি লিখে বা স্ক্রিনশট নিয়ে রাখুন। আপনার তথ্য যাচাই করে বাছাইকৃত প্রার্থীদের ফোনে ইন্টারভিউর জন্য ডাকা হবে। আবেদনের জন্য
+          নম্বরটি লিখে বা স্ক্রিনশট নিয়ে রাখুন — এই নম্বর ও আপনার মোবাইল নম্বর দিয়ে যেকোনো সময় আবেদনের অবস্থা দেখতে পারবেন। আপনার তথ্য যাচাই করে বাছাইকৃত প্রার্থীদের ফোনে ইন্টারভিউর জন্য ডাকা হবে। আবেদনের জন্য
           কাউকে কোনো টাকা দেবেন না।
         </p>
 
+        {/* target="_top": the form may be shown inside an iframe on the main site. */}
         <a
-          href={backUrl}
+          href={`${JOB_TRACK_URL}?no=${encodeURIComponent(applicationNo)}`}
+          target="_top"
           className="w-full h-12 rounded-md bg-[linear-gradient(90deg,#1f7cf0,#0b3d91)] text-white text-[15px] font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(31,124,240,0.35)] active:scale-[0.98] transition-transform"
         >
-          <ArrowLeft size={18} />
+          <Search size={18} />
+          আবেদনের অবস্থা দেখুন
+        </a>
+        <a
+          href={backUrl}
+          target="_top"
+          className="w-full h-11 rounded-md border border-[#cfe0fb] bg-white text-[#0b3d91] text-[14px] font-extrabold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+        >
+          <ArrowLeft size={17} />
           {backLabel}
         </a>
       </div>

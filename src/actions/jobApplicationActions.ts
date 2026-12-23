@@ -6,14 +6,19 @@ import { sendSMS, verifySession } from "@/lib";
 import {
   EDUCATION_OPTIONS,
   JOB_STATUSES,
+  JOB_STATUS_LABELS,
+  JOB_TRACK_URL,
+  LEGACY_JOB_STATUS_MAP,
+  REJECT_REASON_MAX,
   jobUploadMaxMb,
   safeJobPageSlug,
+  toJobStatus,
   type JobApplicationStatus,
 } from "@/lib/job-applications/constants";
 import { deleteObject, getObjectUrl, putObject } from "@/lib/s3";
 import { compressImage } from "@/lib/sharp";
 import { generateRandomId } from "@/utils";
-import { and, desc, eq, gte, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { v4 as uuidv4 } from "uuid";
 import { z } from "zod";
@@ -22,6 +27,8 @@ import { z } from "zod";
 // Job applications ("চাকরির আবেদন").
 //  - createJobApplication: PUBLIC (no login) — called by the /job-apply form.
 //    Sends one "application received" SMS, capped per day.
+//  - trackJobApplication: PUBLIC (no login) — called by the /job-track page.
+//    Needs the application number AND the phone; returns the status only.
 //  - everything else re-checks the admin session server-side.
 // Files go to the private R2 bucket under media/job-applications/<applicationNo>/
 // (photo -> sharp -> webp, CV -> PDF as-is or image -> webp). Only the object
@@ -166,7 +173,7 @@ async function sendConfirmationSms(phone: string, name: string, post: string, ap
     if (n > MAX_CONFIRMATION_SMS_PER_DAY) return;
     await sendSMS(
       phone,
-      `প্রিয় ${name.slice(0, 40)}, এস ই ইলেকট্রনিকস-এ "${post.slice(0, 50)}" পদে আপনার আবেদন গ্রহণ করা হয়েছে। আবেদন নং ${applicationNo}। বাছাই হলে ফোনে জানানো হবে। আবেদনের জন্য কোনো টাকা লাগে না।`,
+      `প্রিয় ${name.slice(0, 40)}, এস ই ইলেকট্রনিকস-এ "${post.slice(0, 50)}" পদে আপনার আবেদন গ্রহণ করা হয়েছে। আবেদন নং ${applicationNo}। বাছাই হলে ফোনে জানানো হবে। আবেদনের জন্য কোনো টাকা লাগে না। আবেদনের অবস্থা দেখুন: ${JOB_TRACK_URL}`,
     );
   } catch (e) {
     console.error("job application confirmation SMS failed:", e);
@@ -286,6 +293,65 @@ export async function createJobApplication(
   }
 }
 
+const TrackSchema = z.object({
+  applicationNo: z
+    .string()
+    .transform((v) => toAsciiDigits(v).trim().toUpperCase())
+    .refine((v) => v.length >= 3 && v.length <= 20, "সঠিক আবেদন নম্বর দিন (যেমন JOB-XXXXXX)"),
+  phone: z
+    .string()
+    .max(40, "সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন (01XXXXXXXXX)")
+    .transform(normalizePhone)
+    .refine((v) => /^01\d{9}$/.test(v), "সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন (01XXXXXXXXX)"),
+});
+
+export type JobTrackResult = {
+  applicationNo: string;
+  name: string;
+  post: string;
+  status: JobApplicationStatus;
+  rejectReason: string | null;
+  createdAt: Date;
+  statusUpdatedAt: Date | null;
+};
+
+const TRACK_NOT_FOUND = { success: false as const, message: "আবেদন নম্বর বা মোবাইল নম্বর মিলছে না।" };
+
+/**
+ * PUBLIC: the applicant looks up their own application. Both the application
+ * number and the phone must match the same row; only the status fields are
+ * returned (never the address, files or the admin note).
+ */
+export async function trackJobApplication(applicationNo: string, phone: string) {
+  try {
+    const parsed = TrackSchema.safeParse({ applicationNo: String(applicationNo ?? ""), phone: String(phone ?? "") });
+    if (!parsed.success) {
+      return { success: false as const, message: parsed.error.issues[0]?.message || TRACK_NOT_FOUND.message };
+    }
+    const [row] = await db
+      .select({
+        applicationNo: jobApplications.applicationNo,
+        name: jobApplications.name,
+        post: jobApplications.post,
+        status: jobApplications.status,
+        rejectReason: jobApplications.rejectReason,
+        createdAt: jobApplications.createdAt,
+        statusUpdatedAt: jobApplications.statusUpdatedAt,
+      })
+      .from(jobApplications)
+      .where(and(eq(jobApplications.applicationNo, parsed.data.applicationNo), eq(jobApplications.phone, parsed.data.phone)))
+      .limit(1);
+    if (!row) return TRACK_NOT_FOUND;
+
+    const status = asStatus(row.status);
+    const data: JobTrackResult = { ...row, status, rejectReason: status === "rejected" ? row.rejectReason : null };
+    return { success: true as const, data };
+  } catch (error) {
+    console.error("trackJobApplication error:", error);
+    return { success: false as const, message: "এই মুহূর্তে অবস্থা দেখানো যাচ্ছে না। কিছুক্ষণ পর আবার চেষ্টা করুন।" };
+  }
+}
+
 // ------------------------------- Admin -------------------------------------
 
 type JobApplicationRow = typeof jobApplications.$inferSelect;
@@ -297,8 +363,33 @@ export type JobApplicationItem = Omit<JobApplicationRow, "status"> & {
   cvIsPdf: boolean;
 };
 
-const asStatus = (v: unknown): JobApplicationStatus =>
-  (JOB_STATUSES as readonly string[]).includes(String(v)) ? (v as JobApplicationStatus) : "new";
+/** DB status string -> typed status (legacy: new -> pending, shortlisted -> processing, unknown -> pending). */
+const asStatus = (v: unknown): JobApplicationStatus => toJobStatus(v);
+
+/** A status plus the legacy DB values that mean the same thing (rows not yet migrated). */
+const statusDbValues = (status: string) => [
+  status,
+  ...Object.keys(LEGACY_JOB_STATUS_MAP).filter((k) => LEGACY_JOB_STATUS_MAP[k] === status),
+];
+
+/** Status-change SMS to the applicant. Never fails the update: errors are logged and swallowed. */
+async function sendStatusSms(a: {
+  phone: string;
+  name: string;
+  applicationNo: string;
+  status: JobApplicationStatus;
+  rejectReason: string | null;
+}) {
+  try {
+    const reason = a.status === "rejected" && a.rejectReason ? ` কারণ: ${a.rejectReason.slice(0, 160)}।` : "";
+    await sendSMS(
+      a.phone,
+      `প্রিয় ${a.name.slice(0, 40)}, এস ই ইলেকট্রনিকস-এ আপনার আবেদন (${a.applicationNo}) এর বর্তমান অবস্থা: ${JOB_STATUS_LABELS[a.status]}।${reason} বিস্তারিত: ${JOB_TRACK_URL}`,
+    );
+  } catch (e) {
+    console.error("job application status SMS failed:", e);
+  }
+}
 
 const signed = (key: string | null) => (key ? getObjectUrl(key).catch(() => null) : Promise.resolve(null));
 
@@ -316,7 +407,7 @@ export async function getJobApplications(filters: { status?: string; post?: stri
       .from(jobApplications)
       .where(
         and(
-          status ? eq(jobApplications.status, status) : undefined,
+          status ? inArray(jobApplications.status, statusDbValues(status)) : undefined,
           post ? eq(jobApplications.post, post) : undefined,
           q
             ? or(
@@ -343,15 +434,59 @@ export async function getJobApplications(filters: { status?: string; post?: stri
   }
 }
 
-export async function updateJobApplication(id: string, input: { status?: string; adminNote?: string }) {
+export async function updateJobApplication(
+  id: string,
+  input: { status?: string; adminNote?: string; rejectReason?: string },
+) {
   if (!(await requireAdmin())) return UNAUTHORIZED;
   try {
+    const [current] = await db
+      .select({
+        status: jobApplications.status,
+        rejectReason: jobApplications.rejectReason,
+        name: jobApplications.name,
+        phone: jobApplications.phone,
+        applicationNo: jobApplications.applicationNo,
+      })
+      .from(jobApplications)
+      .where(eq(jobApplications.id, String(id)))
+      .limit(1);
+    if (!current) return { success: false as const, message: "আবেদনটি পাওয়া যায়নি" };
+    const currentStatus = asStatus(current.status);
+
     const patch: Partial<typeof jobApplications.$inferInsert> = {};
+    let statusChanged = false;
+
+    const readReason = () => {
+      const reason = String(input.rejectReason ?? "").trim();
+      if (!reason) return { error: "বাতিল করতে হলে বাতিলের কারণ লিখতে হবে" };
+      if (reason.length > REJECT_REASON_MAX) return { error: "বাতিলের কারণ অনেক বড় হয়ে গেছে (সর্বোচ্চ ৫০০ অক্ষর)" };
+      return { reason };
+    };
+
     if (input.status !== undefined) {
       if (!(JOB_STATUSES as readonly string[]).includes(input.status)) {
         return { success: false as const, message: "স্ট্যাটাসটি সঠিক নয়" };
       }
-      patch.status = input.status;
+      const next = input.status as JobApplicationStatus;
+      if (next === "rejected") {
+        const r = readReason();
+        if (r.error) return { success: false as const, message: r.error };
+        patch.rejectReason = r.reason;
+      } else {
+        patch.rejectReason = null;
+      }
+      patch.status = next; // also rewrites a legacy value ("new" -> "pending")
+      statusChanged = next !== currentStatus;
+      if (statusChanged) patch.statusUpdatedAt = new Date();
+    } else if (input.rejectReason !== undefined) {
+      // Editing the reason of an already rejected application (no SMS).
+      if (currentStatus !== "rejected") {
+        return { success: false as const, message: "শুধু বাতিল হওয়া আবেদনের কারণ পরিবর্তন করা যায়" };
+      }
+      const r = readReason();
+      if (r.error) return { success: false as const, message: r.error };
+      patch.rejectReason = r.reason;
     }
     if (input.adminNote !== undefined) {
       const note = String(input.adminNote).trim();
@@ -368,15 +503,33 @@ export async function updateJobApplication(id: string, input: { status?: string;
         id: jobApplications.id,
         status: jobApplications.status,
         adminNote: jobApplications.adminNote,
+        rejectReason: jobApplications.rejectReason,
+        statusUpdatedAt: jobApplications.statusUpdatedAt,
         updatedAt: jobApplications.updatedAt,
       });
     if (!row) return { success: false as const, message: "আবেদনটি পাওয়া যায়নি" };
+    const status = asStatus(row.status);
+
+    if (statusChanged) {
+      await sendStatusSms({
+        phone: current.phone,
+        name: current.name,
+        applicationNo: current.applicationNo,
+        status,
+        rejectReason: row.rejectReason,
+      });
+    }
 
     revalidatePath("/job-applications");
     return {
       success: true as const,
-      message: input.status !== undefined ? "স্ট্যাটাস আপডেট হয়েছে" : "নোট সেভ হয়েছে",
-      data: { ...row, status: asStatus(row.status) },
+      message:
+        input.status !== undefined
+          ? "স্ট্যাটাস আপডেট হয়েছে"
+          : input.rejectReason !== undefined
+            ? "বাতিলের কারণ সেভ হয়েছে"
+            : "নোট সেভ হয়েছে",
+      data: { ...row, status },
     };
   } catch (error) {
     console.error("updateJobApplication error:", error);

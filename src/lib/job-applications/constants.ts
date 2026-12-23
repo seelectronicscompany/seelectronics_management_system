@@ -1,16 +1,66 @@
 // Shared between the public form, the server action and the admin list.
 // (Kept out of the "use server" action file, which may only export async functions.)
 
-export const JOB_STATUSES = ["new", "shortlisted", "interview", "hired", "rejected"] as const;
+export const JOB_STATUSES = [
+  "pending",
+  "processing",
+  "address_check",
+  "nid_check",
+  "interview",
+  "hired",
+  "rejected",
+] as const;
 export type JobApplicationStatus = (typeof JOB_STATUSES)[number];
 
 export const JOB_STATUS_LABELS: Record<JobApplicationStatus, string> = {
-  new: "নতুন",
-  shortlisted: "বাছাইকৃত",
+  pending: "পেন্ডিং",
+  processing: "প্রসেসিং",
+  address_check: "ঠিকানা যাচাই",
+  nid_check: "এনআইডি যাচাই",
   interview: "ইন্টারভিউ",
   hired: "নিয়োগপ্রাপ্ত",
   rejected: "বাতিল",
 };
+
+/** One short sentence per status, written for the applicant (public tracking page). */
+export const JOB_STATUS_HINTS: Record<JobApplicationStatus, string> = {
+  pending: "আপনার আবেদন জমা হয়েছে, যাচাইয়ের অপেক্ষায় আছে।",
+  processing: "আপনার আবেদনটি যাচাই-বাছাই করা হচ্ছে।",
+  address_check: "আপনার দেওয়া ঠিকানা যাচাই করা হচ্ছে।",
+  nid_check: "আপনার জাতীয় পরিচয়পত্রের তথ্য যাচাই করা হচ্ছে।",
+  interview: "আপনাকে ইন্টারভিউর জন্য নির্বাচন করা হয়েছে। সময় ও স্থান ফোনে জানানো হবে।",
+  hired: "অভিনন্দন! আপনাকে নিয়োগের জন্য চূড়ান্তভাবে নির্বাচন করা হয়েছে।",
+  rejected: "দুঃখিত, আপনার আবেদনটি বাতিল করা হয়েছে।",
+};
+
+/** The ordered steps of a successful application. "rejected" is off-pipeline. */
+export const JOB_PIPELINE = [
+  "pending",
+  "processing",
+  "address_check",
+  "nid_check",
+  "interview",
+  "hired",
+] as const satisfies readonly JobApplicationStatus[];
+
+/** Statuses used before the tracking pipeline existed -> their current equivalent. */
+export const LEGACY_JOB_STATUS_MAP: Record<string, JobApplicationStatus> = {
+  new: "pending",
+  shortlisted: "processing",
+};
+
+/** A DB status string -> the typed status (legacy values mapped, unknown -> "pending"). */
+export const toJobStatus = (v: unknown): JobApplicationStatus => {
+  const s = String(v ?? "");
+  if ((JOB_STATUSES as readonly string[]).includes(s)) return s as JobApplicationStatus;
+  return LEGACY_JOB_STATUS_MAP[s] ?? "pending";
+};
+
+/** Public page where an applicant checks the status of their application. */
+export const JOB_TRACK_URL = "https://seelectronicsbd.com/page/job-track";
+export const JOB_APPLY_PUBLIC_URL = "https://seelectronicsbd.com/page/job-apply";
+
+export const REJECT_REASON_MAX = 500;
 
 export const EDUCATION_OPTIONS = [
   "পঞ্চম শ্রেণি",
