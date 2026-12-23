@@ -73,11 +73,24 @@ export const themeSchema = z.object({
   bandText: color("#ffffff"),
   footerBg: color("#062653"),
   footerText: color("#d4e9dc"),
+  /** ✓ / ✕ comparison boxes ("compare" block). */
+  ok: color("#157347"),
+  bad: color("#b3261e"),
+  /**
+   * Overall design: "classic" = the phone-width card (ips-care), "notice" =
+   * full-width notice layout with numbered section headings (warranty).
+   */
+  style: z.enum(["classic", "notice"]).catch("classic").default("classic"),
 });
 export type SiteTheme = z.infer<typeof themeSchema>;
 
 /** Labels for the editor's colour pickers (same order as the schema). */
-export const THEME_LABELS: { key: keyof SiteTheme; label: string; group: string }[] = [
+export const THEME_STYLES: { value: SiteTheme["style"]; label: string }[] = [
+  { value: "classic", label: "ক্লাসিক — মোবাইল কার্ড (IPS কেয়ার)" },
+  { value: "notice", label: "নোটিশ — পুরো প্রস্থ, নম্বরসহ শিরোনাম (ওয়ারেন্টি)" },
+];
+
+export const THEME_LABELS: { key: Exclude<keyof SiteTheme, "style">; label: string; group: string }[] = [
   { key: "primary", label: "প্রধান রং (বাটন, নম্বর)", group: "মূল রং" },
   { key: "deep", label: "গাঢ় রং (শিরোনাম)", group: "মূল রং" },
   { key: "accent", label: "অ্যাকসেন্ট (পিল, নোটের দাগ)", group: "মূল রং" },
@@ -100,6 +113,8 @@ export const THEME_LABELS: { key: keyof SiteTheme; label: string; group: string 
   { key: "bandText", label: "সার্ভিস ব্যান্ডের লেখা", group: "সার্ভিস ব্যান্ড" },
   { key: "footerBg", label: "ফুটারের রং", group: "ফুটার" },
   { key: "footerText", label: "ফুটারের লেখা", group: "ফুটার" },
+  { key: "ok", label: "✓ সচল বক্সের রং", group: "তুলনা বক্স (✓ / ✕)" },
+  { key: "bad", label: "✕ বাতিল বক্সের রং", group: "তুলনা বক্স (✓ / ✕)" },
 ];
 
 // ------------------------------- Header parts ------------------------------
@@ -110,6 +125,15 @@ export const topbarSchema = z.object({
   logoText: str(6),
   /** Uploaded image key or https URL ("" = show logoText). */
   logoImage: str(1000),
+  /** Second part of the brand name, shown in the accent colour. */
+  brandAccent: str(60),
+  /** Where the logo/brand links to ("" = not a link). */
+  href: str(500),
+  /** Small menu on the right; `highlight` = accent-coloured button (always visible). */
+  links: z
+    .array(z.object({ label: str(40), href: str(500), highlight: z.boolean().default(false) }))
+    .max(6, "সর্বোচ্চ ৬টি")
+    .default([]),
 });
 export type SiteTopbar = z.infer<typeof topbarSchema>;
 
@@ -125,6 +149,9 @@ export const heroSchema = z.object({
   enabled: z.boolean().default(true),
   /** Small white flag pill at the top-left of the banner. */
   flag: str(60),
+  /** Round logo inside the flag (uploaded key or https URL; "" = colour mark). */
+  flagImage: str(1000),
+  flagHref: str(500),
   eyebrow: str(80),
   /** Headline; new lines are kept. */
   title: text(200),
@@ -188,7 +215,18 @@ const blockBase = {
   bg: optColor,
   color: optColor,
   hidden: z.boolean().default(false),
+  /** Spacing: "join" = stick to the block above, "flush" = no space below. */
+  gap: z.enum(["normal", "join", "flush"]).catch("normal").default("normal"),
 };
+
+/** Optional buttons under a block. `href` may also be a bare phone number. */
+export const actionSchema = z.object({
+  label: str(80),
+  href: str(500),
+  style: z.enum(["call", "whatsapp", "link"]).catch("link").default("link"),
+});
+export type SiteAction = z.infer<typeof actionSchema>;
+const actions = z.array(actionSchema).max(6, "সর্বোচ্চ ৬টি বাটন").default([]);
 
 const titled = z.object({ title: str(150), text: text(1500) });
 
@@ -220,6 +258,8 @@ export const stepsBlockSchema = z.object({
   noteLabel: str(80),
   note: text(2000),
   numerals: z.enum(["bn", "en"]).catch("bn").default("bn"),
+  /** "cards" = side-by-side cards on wide screens (number left, text right). */
+  layout: z.enum(["list", "cards"]).catch("list").default("list"),
 });
 
 export const noteBlockSchema = z.object({
@@ -227,6 +267,11 @@ export const noteBlockSchema = z.object({
   type: z.literal("note"),
   label: str(80),
   text: text(3000),
+  /** Emoji shown at the left ("" = none). */
+  icon: str(16),
+  /** Left-bar colour: accent (default), primary, or yellow warning. */
+  variant: z.enum(["accent", "primary", "warn"]).catch("accent").default("accent"),
+  actions,
 });
 
 export const bandBlockSchema = z.object({
@@ -240,6 +285,7 @@ export const warningBlockSchema = z.object({
   ...blockBase,
   type: z.literal("warning"),
   items: z.array(text(1000)).max(30).default([]),
+  actions,
 });
 
 export const faqBlockSchema = z.object({
@@ -278,6 +324,62 @@ export const textBlockSchema = z.object({
   /** Paragraphs separated by a blank line. **bold** is supported. */
   body: text(10000),
   align: z.enum(["left", "center"]).catch("left").default("left"),
+  actions,
+});
+
+/** Horizontal row of quick-jump pills. */
+export const linksBlockSchema = z.object({
+  ...blockBase,
+  type: z.literal("links"),
+  items: z.array(z.object({ label: str(60), href: str(500) })).max(16).default([]),
+});
+
+/** Side-by-side ✓ / ✕ boxes (e.g. warranty valid vs void). */
+export const compareBlockSchema = z.object({
+  ...blockBase,
+  type: z.literal("compare"),
+  intro: text(1500),
+  boxes: z
+    .array(
+      z.object({
+        tone: z.enum(["ok", "bad", "neutral"]).catch("neutral").default("neutral"),
+        /** Shown in the round badge and as each point's bullet. */
+        icon: str(8),
+        title: str(150),
+        items: z.array(text(600)).max(30).default([]),
+      }),
+    )
+    .max(4)
+    .default([]),
+});
+
+export const tableBlockSchema = z.object({
+  ...blockBase,
+  type: z.literal("table"),
+  columns: z.array(str(120)).max(6).default([]),
+  rows: z.array(z.array(text(600)).max(6)).max(40).default([]),
+});
+
+/** Grid of contact cards on a dark background (phone, WhatsApp, address…). */
+export const cardsBlockSchema = z.object({
+  ...blockBase,
+  type: z.literal("cards"),
+  items: z
+    .array(
+      z.object({
+        /** Small label on top. */
+        label: str(80),
+        /** Big highlighted line. */
+        value: str(120),
+        /** Normal text (e.g. an address). */
+        text: text(400),
+        /** Link or bare phone number ("" = not clickable). */
+        href: str(500),
+      }),
+    )
+    .max(12)
+    .default([]),
+  note: text(600),
 });
 
 export const blockSchema = z.discriminatedUnion("type", [
@@ -290,6 +392,10 @@ export const blockSchema = z.discriminatedUnion("type", [
   contactBlockSchema,
   imageBlockSchema,
   textBlockSchema,
+  linksBlockSchema,
+  compareBlockSchema,
+  tableBlockSchema,
+  cardsBlockSchema,
 ]);
 export type SiteBlock = z.infer<typeof blockSchema>;
 export type SiteBlockType = SiteBlock["type"];
@@ -305,6 +411,10 @@ export const BLOCK_TYPES: { type: SiteBlockType; label: string; hint: string }[]
   { type: "contact", label: "যোগাযোগ কার্ড", hint: "লেখা + কল বাটন" },
   { type: "image", label: "ছবি", hint: "একটি ছবি + ক্যাপশন" },
   { type: "text", label: "সাধারণ লেখা", hint: "শিরোনাম + প্যারাগ্রাফ" },
+  { type: "links", label: "দ্রুত লিংক বার", hint: "পাশাপাশি ছোট লিংক (সেকশনে যাওয়ার জন্য)" },
+  { type: "compare", label: "তুলনা বক্স (✓ / ✕)", hint: "পাশাপাশি সচল / বাতিল তালিকা" },
+  { type: "table", label: "টেবিল", hint: "কলাম ও সারি" },
+  { type: "cards", label: "যোগাযোগ কার্ড গ্রিড", hint: "গাঢ় ব্যাকগ্রাউন্ডে ফোন / হোয়াটসঅ্যাপ / ঠিকানা কার্ড" },
 ];
 
 // ------------------------------- Page --------------------------------------
@@ -358,6 +468,20 @@ export function newBlock(type: SiteBlockType): SiteBlock {
       return faqBlockSchema.parse({ ...base, items: [{ q: "", a: "" }] });
     case "contact":
       return contactBlockSchema.parse({ ...base, buttonLabel: "কল করুন" });
+    case "links":
+      return linksBlockSchema.parse({ ...base, items: [{ label: "", href: "" }] });
+    case "compare":
+      return compareBlockSchema.parse({
+        ...base,
+        boxes: [
+          { tone: "ok", icon: "✓", title: "", items: [""] },
+          { tone: "bad", icon: "✕", title: "", items: [""] },
+        ],
+      });
+    case "table":
+      return tableBlockSchema.parse({ ...base, columns: ["বিষয়", ""], rows: [["", ""]] });
+    case "cards":
+      return cardsBlockSchema.parse({ ...base, items: [{ label: "হটলাইন", value: "", text: "", href: "" }] });
     default:
       return blockSchema.parse(base);
   }
@@ -375,6 +499,7 @@ export function collectPageKeys(p: {
   };
   add(p.topbar?.logoImage);
   add(p.hero?.image);
+  add(p.hero?.flagImage);
   for (const b of Array.isArray(p.blocks) ? (p.blocks as Record<string, unknown>[]) : []) {
     add(b?.image);
     if (Array.isArray(b?.items)) for (const it of b.items as Record<string, unknown>[]) add(it?.image);

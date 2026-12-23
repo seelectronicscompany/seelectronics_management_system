@@ -16,6 +16,9 @@ export const labelCls = "text-xs font-semibold text-[#3d4f72]";
 export const iconBtn =
   "size-8 shrink-0 rounded-md border border-[#cdd8ec] bg-white inline-flex items-center justify-center text-[#3d4f72] hover:bg-[#eef3fb] disabled:opacity-40";
 
+/** Inline markup understood by every text field of the public renderer. */
+export const MARKUP_HINT = "লিংক দিতে: [লেখা](https://...) · বোল্ড: **লেখা**";
+
 export function Field({
   label,
   hint,

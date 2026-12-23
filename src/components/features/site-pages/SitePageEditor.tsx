@@ -8,6 +8,7 @@ import {
   newBlock,
   slugify,
   THEME_LABELS,
+  THEME_STYLES,
   type NormalizedPage,
   type SiteBlock,
   type SiteBlockType,
@@ -26,6 +27,7 @@ import {
   Panel,
   TextArea,
   TextInput,
+  MARKUP_HINT,
   Toggle,
   UploadTracker,
   useOrigin,
@@ -299,6 +301,50 @@ export default function SitePageEditor({ initial, publicBase }: { initial: Edito
                 value={p.topbar.logoImage}
                 onChange={(v) => setTopbar({ logoImage: v })}
               />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextInput
+                  label="ব্র্যান্ডের নামের রঙিন অংশ (ঐচ্ছিক)"
+                  value={p.topbar.brandAccent}
+                  placeholder="ELECTRONICS"
+                  hint="নামের পরে অ্যাকসেন্ট রঙে দেখাবে"
+                  onChange={(v) => setTopbar({ brandAccent: v })}
+                />
+                <TextInput
+                  label="লোগোতে ক্লিক করলে লিংক (ঐচ্ছিক)"
+                  value={p.topbar.href}
+                  dir="ltr"
+                  placeholder="https://seelectronicsbd.com/"
+                  onChange={(v) => setTopbar({ href: v.trim() })}
+                />
+              </div>
+              <ListEditor
+                label="টপবারের মেনু লিংক (ঐচ্ছিক)"
+                items={p.topbar.links}
+                max={6}
+                addLabel="মেনু লিংক যোগ করুন"
+                make={() => ({ label: "", href: "", highlight: false })}
+                onChange={(links) => setTopbar({ links })}
+                render={(it, setIt) => (
+                  <>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <TextInput label="লেখা" value={it.label} maxLength={40} onChange={(v) => setIt({ ...it, label: v })} />
+                      <TextInput
+                        label="লিংক বা ফোন নম্বর"
+                        value={it.href}
+                        dir="ltr"
+                        placeholder="#faq · /page/warranty · 01322247773"
+                        onChange={(v) => setIt({ ...it, href: v.trim() })}
+                      />
+                    </div>
+                    <Toggle
+                      label="রঙিন বাটন (মোবাইলেও দেখাবে)"
+                      checked={it.highlight}
+                      onChange={(v) => setIt({ ...it, highlight: v })}
+                    />
+                  </>
+                )}
+              />
+              <p className="text-[11px] text-[#7a86a1]">সাধারণ মেনু লিংক শুধু “নোটিশ” ডিজাইনে বড় স্ক্রিনে দেখায়; রঙিন বাটন সবখানে দেখায়।</p>
             </Panel>
 
             <Panel title="হিরো ব্যানার" subtitle={p.hero.title.replace(/\n/g, " ") || "—"}>
@@ -352,6 +398,21 @@ export default function SitePageEditor({ initial, publicBase }: { initial: Edito
                 <TextInput label="উপরের সাদা ফ্ল্যাগ" value={p.hero.flag} placeholder="SE POWER IPS" onChange={(v) => setHero({ flag: v })} />
                 <TextInput label="ছোট উপরের লেখা (eyebrow)" value={p.hero.eyebrow} onChange={(v) => setHero({ eyebrow: v })} />
               </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ImageInput
+                  label="ফ্ল্যাগের গোল লোগো (ঐচ্ছিক)"
+                  kind="icon"
+                  value={p.hero.flagImage}
+                  onChange={(v) => setHero({ flagImage: v })}
+                />
+                <TextInput
+                  label="ফ্ল্যাগে ক্লিক করলে লিংক (ঐচ্ছিক)"
+                  value={p.hero.flagHref}
+                  dir="ltr"
+                  placeholder="https://seelectronicsbd.com/"
+                  onChange={(v) => setHero({ flagHref: v.trim() })}
+                />
+              </div>
               <TextArea
                 label="বড় শিরোনাম"
                 value={p.hero.title}
@@ -396,12 +457,26 @@ export default function SitePageEditor({ initial, publicBase }: { initial: Edito
               </datalist>
             </Panel>
 
-            <Panel title="রং (থিম)" subtitle="পুরো পেজের রং">
-              <div className="flex justify-end">
+            <Panel title="ডিজাইন ও রং (থিম)" subtitle="পুরো পেজের ডিজাইন ও রং">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <Field label="পেজের ডিজাইন" className="min-w-[240px] flex-1">
+                  <select
+                    className={inputCls}
+                    value={p.theme.style}
+                    onChange={(e) => set("theme", { ...p.theme, style: e.target.value as typeof p.theme.style })}
+                  >
+                    {THEME_STYLES.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
                 <button
                   type="button"
                   onClick={() => {
-                    if (confirm("সব রং আগের ডিফল্ট (নীল) রঙে ফিরিয়ে নেবেন?")) set("theme", defaultTheme());
+                    if (confirm("সব রং আগের ডিফল্ট (নীল) রঙে ফিরিয়ে নেবেন?"))
+                      set("theme", { ...defaultTheme(), style: p.theme.style });
                   }}
                   className="h-8 rounded-md border border-[#cdd8ec] bg-white px-3 text-xs font-bold text-[#3d4f72] inline-flex items-center gap-1"
                 >
@@ -429,6 +504,12 @@ export default function SitePageEditor({ initial, publicBase }: { initial: Edito
             <div className="mt-2 flex items-center justify-between">
               <h3 className="text-base font-bold text-[#1d2b4f]">পেজের সেকশন / ব্লক ({p.blocks.length})</h3>
             </div>
+            <p className="rounded-md border border-[#dfe6f2] bg-[#f7f9fd] px-3 py-2 text-xs text-[#3d4f72]" dir="auto">
+              <b>যেকোনো লেখার ঘরে</b> — {MARKUP_HINT}
+              <span className="block text-[11px] text-[#7a86a1]">
+                লিংক হিসেবে চলবে: https://… , /page/অন্য-পেজ , #সেকশন-আইডি , tel:01XXXXXXXXX , https://wa.me/8801XXXXXXXXX
+              </span>
+            </p>
             {p.blocks.length === 0 && (
               <p className="rounded-md border border-dashed border-[#cdd8ec] bg-[#f7f9fd] p-4 text-center text-sm text-[#5b6784]">
                 এখনো কোনো ব্লক নেই — নিচ থেকে যোগ করুন।
@@ -474,6 +555,7 @@ export default function SitePageEditor({ initial, publicBase }: { initial: Edito
               <TextInput label="বোল্ড লাইন" value={p.footer.title} onChange={(v) => setFooter({ title: v })} />
               <TextArea
                 label="অন্যান্য লাইন (প্রতি লাইনে একটি)"
+                hint={MARKUP_HINT}
                 rows={3}
                 value={p.footer.lines.join("\n")}
                 onChange={(v) => setFooter({ lines: v.split("\n") })}

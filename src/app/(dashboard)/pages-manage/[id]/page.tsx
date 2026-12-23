@@ -1,15 +1,13 @@
 import { getSitePageAdmin } from "@/actions/sitePageActions";
 import { SitePageEditor, type EditorPage } from "@/components/features/site-pages";
 import { verifySession } from "@/lib";
-import { IPS_CARE_TEMPLATE } from "@/lib/site-pages/templates";
+import { IPS_CARE_TEMPLATE, SITE_PAGE_TEMPLATES } from "@/lib/site-pages/templates";
 import { normalizePage } from "@/lib/site-pages/types";
 import { sitePagePublicUrl } from "@/lib/site-pages/urls";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
-
-const TEMPLATES: Record<string, typeof IPS_CARE_TEMPLATE> = { "ips-care": IPS_CARE_TEMPLATE };
 
 /** A blank page that already has the SE look (theme, topbar, footer brand). */
 function blankPage(): EditorPage {
@@ -43,7 +41,7 @@ export default async function SitePageEditPage({
 
   if (id === "new") {
     let initial = blankPage();
-    const t = template ? TEMPLATES[template] : undefined;
+    const t = template && Object.hasOwn(SITE_PAGE_TEMPLATES, template) ? SITE_PAGE_TEMPLATES[template].page : undefined;
     if (t) {
       const n = normalizePage(t);
       // A copy of the template: new draft with its own slug.
