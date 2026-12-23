@@ -74,6 +74,12 @@ const links = [
     sectionTitle: "Page Builder",
   },
   {
+    name: "চাকরির আবেদন",
+    href: "/job-applications",
+    icon: Briefcase,
+    sectionTitle: "Job Applications",
+  },
+  {
     name: "Team Members",
     href: "/team-members",
     icon: Users,
