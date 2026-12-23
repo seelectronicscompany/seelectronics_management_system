@@ -1,9 +1,50 @@
 "use client";
 
-import { BLOCK_TYPES, type BlockOf, type SiteBlock } from "@/lib/site-pages/types";
+import { BLOCK_TYPES, type BlockOf, type SiteAction, type SiteBlock } from "@/lib/site-pages/types";
 import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Trash2 } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { ColorInput, iconBtn, ImageInput, ListEditor, Panel, TextArea, TextInput } from "./fields";
+import { ColorInput, iconBtn, ImageInput, ListEditor, MARKUP_HINT, Panel, TextArea, TextInput } from "./fields";
+
+const selectCls = "h-8 rounded-md border border-[#cdd8ec] bg-white px-2 text-xs";
+const selectLabelCls = "inline-flex items-center gap-2 text-xs font-semibold text-[#3d4f72]";
+
+/** Call / WhatsApp / link buttons shown under a block. */
+function ActionsEditor({ items, onChange }: { items: SiteAction[]; onChange: (items: SiteAction[]) => void }) {
+  return (
+    <ListEditor
+      label="বাটন (ঐচ্ছিক) — কল / হোয়াটসঅ্যাপ / লিংক"
+      items={items}
+      max={6}
+      addLabel="বাটন যোগ করুন"
+      make={(): SiteAction => ({ label: "কল করুন", href: "", style: "call" })}
+      onChange={onChange}
+      render={(it, setIt) => (
+        <div className="grid gap-2 sm:grid-cols-[150px_1fr_1fr]">
+          <label className="flex flex-col gap-1 text-xs font-semibold text-[#3d4f72]">
+            ধরন
+            <select
+              className="h-10 rounded-md border border-[#cdd8ec] bg-white px-2 text-sm"
+              value={it.style}
+              onChange={(e) => setIt({ ...it, style: e.target.value as SiteAction["style"] })}
+            >
+              <option value="call">📞 কল</option>
+              <option value="whatsapp">হোয়াটসঅ্যাপ</option>
+              <option value="link">লিংক</option>
+            </select>
+          </label>
+          <TextInput label="বাটনের লেখা" value={it.label} maxLength={80} onChange={(v) => setIt({ ...it, label: v })} />
+          <TextInput
+            label={it.style === "link" ? "লিংক" : "ফোন নম্বর (বা লিংক)"}
+            value={it.href}
+            dir="ltr"
+            placeholder={it.style === "link" ? "/page/warranty বা https://…" : it.style === "whatsapp" ? "8801322247773" : "01322247774"}
+            onChange={(v) => setIt({ ...it, href: v.trim() })}
+          />
+        </div>
+      )}
+    />
+  );
+}
 
 const typeLabel = (t: SiteBlock["type"]) => BLOCK_TYPES.find((b) => b.type === t)?.label ?? t;
 
@@ -77,7 +118,7 @@ export default function BlockEditor({
       subtitle={block.heading || block.kicker || undefined}
       right={actions}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className={`grid gap-3 sm:grid-cols-2 ${block.type === "links" ? "hidden" : ""}`}>
         <TextInput label="শিরোনাম" value={block.heading} onChange={(v) => set({ heading: v })} maxLength={200} />
         {block.type !== "warning" && block.type !== "contact" && (
           <TextInput
@@ -85,6 +126,7 @@ export default function BlockEditor({
             value={block.kicker}
             onChange={(v) => set({ kicker: v })}
             placeholder="01 / OVERVIEW"
+            hint="“নোটিশ” ডিজাইনে শিরোনামের আগে নম্বর-বক্স হিসেবে দেখায় (যেমন: ১)"
             maxLength={60}
           />
         )}
@@ -112,6 +154,19 @@ export default function BlockEditor({
             onChange={(v) => set({ anchor: v.toLowerCase().replace(/[^a-z0-9-]/g, "-") })}
           />
         </div>
+        <label className={`${selectLabelCls} mt-3`}>
+          উপরে-নিচে ফাঁকা জায়গা:
+          <select
+            className={selectCls}
+            value={block.gap}
+            onChange={(e) => set({ gap: e.target.value as SiteBlock["gap"] })}
+          >
+            <option value="normal">স্বাভাবিক</option>
+            <option value="join">উপরের ব্লকের সাথে জুড়ে দিন</option>
+            <option value="flush">নিচে ফাঁকা নয়</option>
+          </select>
+          <span className="font-normal text-[#7a86a1]">(“নোটিশ” ডিজাইনে কাজ করে)</span>
+        </label>
       </details>
     </Panel>
   );
@@ -183,16 +238,45 @@ function TypeFields({ block, set }: { block: SiteBlock; set: (patch: Partial<Sit
               <option value="en">English (1, 2, 3)</option>
             </select>
           </label>
+          <label className={selectLabelCls}>
+            সাজানো:
+            <select
+              className={selectCls}
+              value={b.layout}
+              onChange={(e) => set({ layout: e.target.value as "list" | "cards" } as Partial<SiteBlock>)}
+            >
+              <option value="list">একটির নিচে একটি</option>
+              <option value="cards">পাশাপাশি কার্ড (বড় স্ক্রিনে) — নম্বর বামে, লেখা ডানে</option>
+            </select>
+          </label>
         </>
       );
     }
     case "note": {
       const b = block as BlockOf<"note">;
       return (
-        <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
-          <TextInput label="বোল্ড লেবেল" value={b.label} onChange={(v) => set({ label: v } as Partial<SiteBlock>)} placeholder="মনে রাখবেন:" />
-          <TextArea label="লেখা" value={b.text} rows={3} onChange={(v) => set({ text: v } as Partial<SiteBlock>)} />
-        </div>
+        <>
+          <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
+            <TextInput label="বোল্ড লেবেল" value={b.label} onChange={(v) => set({ label: v } as Partial<SiteBlock>)} placeholder="মনে রাখবেন:" />
+            <TextArea label="লেখা" value={b.text} rows={3} hint={MARKUP_HINT} onChange={(v) => set({ text: v } as Partial<SiteBlock>)} />
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <TextInput label="আইকন (ইমোজি, ঐচ্ছিক)" value={b.icon} maxLength={16} placeholder="⚠️" className="w-40" onChange={(v) => set({ icon: v } as Partial<SiteBlock>)} />
+            <label className={`${selectLabelCls} h-10`}>
+              বক্সের ধরন:
+              <select
+                className={selectCls}
+                value={b.variant}
+                onChange={(e) => set({ variant: e.target.value as "accent" | "primary" | "warn" } as Partial<SiteBlock>)}
+              >
+                <option value="accent">সাধারণ (অ্যাকসেন্ট দাগ)</option>
+                <option value="primary">ভূমিকা (প্রধান রঙের দাগ)</option>
+                <option value="warn">সতর্কতা (হলুদ)</option>
+              </select>
+            </label>
+          </div>
+          <ActionsEditor items={b.actions} onChange={(actions) => set({ actions } as Partial<SiteBlock>)} />
+        </>
       );
     }
     case "band": {
@@ -220,14 +304,18 @@ function TypeFields({ block, set }: { block: SiteBlock; set: (patch: Partial<Sit
     case "warning": {
       const b = block as BlockOf<"warning">;
       return (
-        <ListEditor
-          label="সতর্কতার পয়েন্ট"
-          items={b.items}
-          addLabel="পয়েন্ট যোগ করুন"
-          make={() => ""}
-          onChange={(items) => set({ items } as Partial<SiteBlock>)}
-          render={(it, setIt) => <TextArea label="লেখা" value={it} rows={2} onChange={setIt} />}
-        />
+        <>
+          <ListEditor
+            label="সতর্কতার পয়েন্ট"
+            items={b.items}
+            addLabel="পয়েন্ট যোগ করুন"
+            make={() => ""}
+            onChange={(items) => set({ items } as Partial<SiteBlock>)}
+            render={(it, setIt) => <TextArea label="লেখা" value={it} rows={2} onChange={setIt} />}
+          />
+          <p className="text-[11px] text-[#7a86a1]">{MARKUP_HINT} — যেমন: [ওয়ারেন্টির শর্তাবলি](/page/warranty)</p>
+          <ActionsEditor items={b.actions} onChange={(actions) => set({ actions } as Partial<SiteBlock>)} />
+        </>
       );
     }
     case "faq": {
@@ -291,7 +379,7 @@ function TypeFields({ block, set }: { block: SiteBlock; set: (patch: Partial<Sit
             label="লেখা"
             value={b.body}
             rows={6}
-            hint="ফাঁকা লাইন দিলে নতুন প্যারাগ্রাফ। **এভাবে** লিখলে বোল্ড হবে।"
+            hint={`ফাঁকা লাইন দিলে নতুন প্যারাগ্রাফ। ${MARKUP_HINT}`}
             onChange={(v) => set({ body: v } as Partial<SiteBlock>)}
           />
           <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#3d4f72]">
@@ -305,6 +393,137 @@ function TypeFields({ block, set }: { block: SiteBlock; set: (patch: Partial<Sit
               <option value="center">মাঝে</option>
             </select>
           </label>
+          <ActionsEditor items={b.actions} onChange={(actions) => set({ actions } as Partial<SiteBlock>)} />
+        </>
+      );
+    }
+    case "links": {
+      const b = block as BlockOf<"links">;
+      return (
+        <ListEditor
+          label="লিংক"
+          items={b.items}
+          max={16}
+          addLabel="লিংক যোগ করুন"
+          make={() => ({ label: "", href: "" })}
+          onChange={(items) => set({ items } as Partial<SiteBlock>)}
+          render={(it, setIt) => (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <TextInput label="লেখা" value={it.label} maxLength={60} onChange={(v) => setIt({ ...it, label: v })} />
+              <TextInput label="লিংক" value={it.href} dir="ltr" placeholder="#faq বা /page/warranty" onChange={(v) => setIt({ ...it, href: v.trim() })} />
+            </div>
+          )}
+        />
+      );
+    }
+    case "compare": {
+      const b = block as BlockOf<"compare">;
+      return (
+        <>
+          <TextArea label="ভূমিকা (ঐচ্ছিক)" value={b.intro} onChange={(v) => set({ intro: v } as Partial<SiteBlock>)} rows={2} />
+          <ListEditor
+            label="বক্স"
+            items={b.boxes}
+            max={4}
+            addLabel="বক্স যোগ করুন"
+            make={() => ({ tone: "ok" as const, icon: "✓", title: "", items: [""] })}
+            onChange={(boxes) => set({ boxes } as Partial<SiteBlock>)}
+            render={(bx, setBx) => (
+              <>
+                <div className="grid gap-2 sm:grid-cols-[150px_90px_1fr]">
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-[#3d4f72]">
+                    রং
+                    <select
+                      className="h-10 rounded-md border border-[#cdd8ec] bg-white px-2 text-sm"
+                      value={bx.tone}
+                      onChange={(e) => setBx({ ...bx, tone: e.target.value as "ok" | "bad" | "neutral" })}
+                    >
+                      <option value="ok">✓ সবুজ (সচল)</option>
+                      <option value="bad">✕ লাল (বাতিল)</option>
+                      <option value="neutral">প্রধান রং</option>
+                    </select>
+                  </label>
+                  <TextInput label="চিহ্ন" value={bx.icon} maxLength={8} onChange={(v) => setBx({ ...bx, icon: v })} />
+                  <TextInput label="বক্সের শিরোনাম" value={bx.title} onChange={(v) => setBx({ ...bx, title: v })} />
+                </div>
+                <TextArea
+                  label="পয়েন্ট (প্রতি লাইনে একটি)"
+                  value={bx.items.join("\n")}
+                  rows={Math.max(4, bx.items.length + 1)}
+                  hint={MARKUP_HINT}
+                  onChange={(v) => setBx({ ...bx, items: v.split("\n").slice(0, 30) })}
+                />
+              </>
+            )}
+          />
+        </>
+      );
+    }
+    case "table": {
+      const b = block as BlockOf<"table">;
+      const n = Math.max(1, b.columns.length);
+      const fit = (r: string[]) => Array.from({ length: n }, (_, i) => r[i] ?? "");
+      return (
+        <>
+          <TextArea
+            label="কলামের শিরোনাম (প্রতি লাইনে একটি, সর্বোচ্চ ৬)"
+            value={b.columns.join("\n")}
+            rows={Math.max(3, b.columns.length + 1)}
+            onChange={(v) => set({ columns: v.split("\n").slice(0, 6) } as Partial<SiteBlock>)}
+          />
+          <ListEditor
+            label="সারি"
+            items={b.rows}
+            max={40}
+            addLabel="সারি যোগ করুন"
+            make={() => fit([])}
+            onChange={(rows) => set({ rows } as Partial<SiteBlock>)}
+            render={(row, setRow) => (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {fit(row).map((cell, i) => (
+                  <TextArea
+                    key={i}
+                    label={b.columns[i] || `কলাম ${i + 1}`}
+                    value={cell}
+                    rows={2}
+                    onChange={(v) => setRow(fit(row).map((c, k) => (k === i ? v : c)))}
+                  />
+                ))}
+              </div>
+            )}
+          />
+        </>
+      );
+    }
+    case "cards": {
+      const b = block as BlockOf<"cards">;
+      return (
+        <>
+          <ListEditor
+            label="কার্ড (বামে লেবেল, ডানে নম্বর/লেখা — এক লাইনে)"
+            items={b.items}
+            max={12}
+            addLabel="কার্ড যোগ করুন"
+            make={() => ({ label: "", value: "", text: "", href: "" })}
+            onChange={(items) => set({ items } as Partial<SiteBlock>)}
+            render={(it, setIt) => (
+              <>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <TextInput label="ছোট লেবেল (বামে)" value={it.label} placeholder="হটলাইন" onChange={(v) => setIt({ ...it, label: v })} />
+                  <TextInput label="বড় লেখা (ডানে)" value={it.value} placeholder="01322-247773" onChange={(v) => setIt({ ...it, value: v })} />
+                  <TextInput
+                    label="ক্লিক করলে — লিংক বা ফোন নম্বর"
+                    value={it.href}
+                    dir="ltr"
+                    placeholder="01322247773 বা https://wa.me/880…"
+                    onChange={(v) => setIt({ ...it, href: v.trim() })}
+                  />
+                </div>
+                <TextArea label="সাধারণ লেখা (ঐচ্ছিক — যেমন ঠিকানা)" value={it.text} rows={2} onChange={(v) => setIt({ ...it, text: v })} />
+              </>
+            )}
+          />
+          <TextArea label="নিচের লেখা (ঐচ্ছিক)" value={b.note} rows={2} placeholder="সেবার সময়: সকাল ৯টা – রাত ৯টা" onChange={(v) => set({ note: v } as Partial<SiteBlock>)} />
         </>
       );
     }

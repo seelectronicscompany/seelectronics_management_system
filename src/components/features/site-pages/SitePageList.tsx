@@ -13,6 +13,12 @@ import { useState } from "react";
 import { toast } from "react-toastify";
 import { useOrigin } from "./fields";
 
+/** Keys of SITE_PAGE_TEMPLATES (kept here so the template content is not bundled into this list). */
+const TEMPLATE_LINKS: [key: string, label: string][] = [
+  ["ips-care", "IPS কেয়ার"],
+  ["warranty", "ওয়ারেন্টি"],
+];
+
 export default function SitePageList({
   initialPages,
   loadError,
@@ -94,12 +100,16 @@ export default function SitePageList({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/pages-manage/new?template=ips-care"
-            className="h-10 rounded-md border border-[#cdd8ec] bg-white px-3 text-sm font-bold text-[#0b3d91] inline-flex items-center gap-1.5"
-          >
-            <CopyPlus size={15} /> IPS গাইড টেমপ্লেট থেকে
-          </Link>
+          {TEMPLATE_LINKS.map(([key, label]) => (
+            <Link
+              key={key}
+              href={`/pages-manage/new?template=${key}`}
+              title={`“${label}” টেমপ্লেট থেকে নতুন পেজ`}
+              className="h-10 rounded-md border border-[#cdd8ec] bg-white px-3 text-sm font-bold text-[#0b3d91] inline-flex items-center gap-1.5"
+            >
+              <CopyPlus size={15} /> {label} টেমপ্লেট থেকে
+            </Link>
+          ))}
           <Link
             href="/pages-manage/new"
             className="h-10 rounded-md bg-[#0b3d91] px-4 text-sm font-bold text-white inline-flex items-center gap-1.5 hover:bg-[#1b5fd0]"
