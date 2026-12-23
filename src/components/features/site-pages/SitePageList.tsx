@@ -17,6 +17,7 @@ import { useOrigin } from "./fields";
 const TEMPLATE_LINKS: [key: string, label: string][] = [
   ["ips-care", "IPS কেয়ার"],
   ["warranty", "ওয়ারেন্টি"],
+  ["job", "নিয়োগ বিজ্ঞপ্তি"],
 ];
 
 export default function SitePageList({
