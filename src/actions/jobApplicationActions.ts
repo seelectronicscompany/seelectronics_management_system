@@ -397,6 +397,19 @@ const statusDbValues = (status: string) => [
   ...Object.keys(LEGACY_JOB_STATUS_MAP).filter((k) => LEGACY_JOB_STATUS_MAP[k] === status),
 ];
 
+/**
+ * Statuses the owner wants an SMS for. "pending" is the confirmation sent on
+ * submit; processing, address check and waiting list stay silent (tracking page only).
+ */
+const JOB_SMS_STATUSES: ReadonlySet<JobApplicationStatus> = new Set<JobApplicationStatus>([
+  "nid_check",
+  "nid_failed",
+  "address_failed",
+  "interview",
+  "hired",
+  "rejected",
+]);
+
 /** Status-change SMS to the applicant. Never fails the update: errors are logged and swallowed. */
 async function sendStatusSms(a: {
   phone: string;
@@ -405,6 +418,7 @@ async function sendStatusSms(a: {
   status: JobApplicationStatus;
   rejectReason: string | null;
 }) {
+  if (!JOB_SMS_STATUSES.has(a.status)) return;
   try {
     const name = a.name.slice(0, 40);
     const cfg = JOB_NOTE_STATUSES[a.status];
