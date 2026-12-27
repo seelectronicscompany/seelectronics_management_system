@@ -1,3 +1,4 @@
+import { EMBED_CSS, EMBED_JS, renderProductsBlock } from "./embed-parts";
 import {
   isOwnImageKey,
   type BlockOf,
@@ -63,7 +64,7 @@ const MD_LINK = /\[([^\[\]\n]{1,300})\]\(([^()\s]{1,600})\)/g;
  * (only safeHref() URLs; anything else stays as the literal, escaped text).
  * `links: false` is for text that already sits inside an <a>: only the label is kept.
  */
-function inl(v: unknown, links = true): string {
+export function inl(v: unknown, links = true): string {
   return esc(v)
     .replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>")
     .replace(MD_LINK, (whole, label: string, url: string) => {
@@ -73,7 +74,7 @@ function inl(v: unknown, links = true): string {
     });
 }
 /** inl() + new line -> <br>. */
-const fmt = (v: unknown) => inl(v).replace(/\n/g, "<br>");
+export const fmt = (v: unknown) => inl(v).replace(/\n/g, "<br>");
 /** Text without the inline markup (meta description, alt text). */
 export const plainText = (v: unknown) =>
   String(v ?? "")
@@ -116,7 +117,7 @@ const waDigits = (v: string) => {
   return d.startsWith("0") ? `88${d}` : d;
 };
 /** A link field that may also hold a bare phone number (-> tel: / wa.me). */
-function linkOrPhone(v: unknown, whatsapp = false): string {
+export function linkOrPhone(v: unknown, whatsapp = false): string {
   const s = String(v ?? "").trim();
   if (BARE_PHONE.test(s)) return whatsapp ? `https://wa.me/${waDigits(s)}` : telHref(s);
   return safeHref(s);
@@ -275,7 +276,7 @@ body{background:var(--lime);font-size:14.7px;line-height:1.65;overflow-x:clip;pa
 .warning,.contact{margin:24px var(--px);border-radius:6px}
 .faq details{border-radius:6px;margin:0 0 8px;background:#fff}.has-bg details{background:var(--lime)}
 .faq summary{padding:12px 16px;font-size:inherit;font-weight:600;color:var(--green);gap:12px}.faq summary:after{content:"+";font-size:17.2px;line-height:1.3;color:var(--orange)}
-.answer{padding:0 16px 14px;font-size:inherit;line-height:1.65}
+.answer{padding:0 16px 14px;font-size:1.06em;line-height:1.75}
 .cgrid{gap:12px}@media(min-width:561px){.cgrid{grid-template-columns:1fr 1fr}}@media(min-width:1101px){.cgrid{grid-template-columns:repeat(4,1fr)}}
 .ccard{border-radius:6px;padding:10px 16px}.ccard b{font-size:15.5px}.ccard span{color:#e6ecf7}.cnote{margin-top:14px;font-size:inherit;color:#cdd8ec;opacity:1}
 footer{padding:20px var(--px);font-size:12px;line-height:1.65}footer .il{color:var(--orange);font-weight:inherit;text-decoration:none}
@@ -559,6 +560,10 @@ function renderBlock(b: SiteBlock, page: RenderablePage, mediaBase: string, preJ
       return `<section ${at("section")}>${head2(b)}${
         n > 0 && (thead || tbody) ? `<div class="tbl${n <= 2 ? " c2" : ""}"><table>${thead}${tbody}</table></div>` : ""
       }</section>`;
+    }
+    case "products": {
+      const blk = b as BlockOf<"products">;
+      return `<section ${at("seh-inpage")}><style>${EMBED_CSS}</style><div class="seh">${renderProductsBlock(blk, page.contact, mediaBase)}</div><script>${EMBED_JS}</script></section>`;
     }
     case "cards": {
       const blk = b as BlockOf<"cards">;

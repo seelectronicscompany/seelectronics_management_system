@@ -1,6 +1,6 @@
 "use client";
 
-import { BLOCK_TYPES, type BlockOf, type SiteAction, type SiteBlock } from "@/lib/site-pages/types";
+import { BLOCK_TYPES, newProductItem, type BlockOf, type SiteAction, type SiteBlock } from "@/lib/site-pages/types";
 import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Trash2 } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { ColorInput, iconBtn, ImageInput, ListEditor, MARKUP_HINT, Panel, TextArea, TextInput } from "./fields";
@@ -490,6 +490,55 @@ function TypeFields({ block, set }: { block: SiteBlock; set: (patch: Partial<Sit
                   />
                 ))}
               </div>
+            )}
+          />
+        </>
+      );
+    }
+    case "products": {
+      const b = block as BlockOf<"products">;
+      return (
+        <>
+          <TextArea label="ভূমিকা (ঐচ্ছিক)" value={b.intro} onChange={(v) => set({ intro: v })} rows={2} />
+          <div className="grid gap-2 sm:grid-cols-3">
+            <TextInput label="বিস্তারিত বাটনের লেখা" value={b.detailLabel} placeholder="বিস্তারিত দেখুন" onChange={(v) => set({ detailLabel: v } as Partial<SiteBlock>)} />
+            <TextInput label="অর্ডার বাটনের লেখা" value={b.orderLabel} placeholder="অর্ডার / কোটেশন নিন" onChange={(v) => set({ orderLabel: v } as Partial<SiteBlock>)} />
+            <TextInput label="কল বাটনের লেখা" value={b.callLabel} placeholder="সরাসরি কল করুন" onChange={(v) => set({ callLabel: v } as Partial<SiteBlock>)} />
+          </div>
+          <ListEditor
+            label="পণ্য"
+            items={b.items}
+            max={60}
+            addLabel="পণ্য যোগ করুন"
+            make={newProductItem}
+            onChange={(items) => set({ items } as Partial<SiteBlock>)}
+            render={(it, setIt) => (
+              <>
+                <TextInput label="পণ্যের নাম" value={it.title} onChange={(v) => setIt({ ...it, title: v })} />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <TextInput label="ক্যাটাগরি (ফিল্টার বাটন)" value={it.category} placeholder="নিজস্ব আইপিএস" onChange={(v) => setIt({ ...it, category: v })} />
+                  <TextInput label="ছবির উপরের ট্যাগ" value={it.badge} placeholder="নিজস্ব উৎপাদন" onChange={(v) => setIt({ ...it, badge: v })} />
+                  <TextInput label="দাম" value={it.price} placeholder="৳ ১১,৫০০" onChange={(v) => setIt({ ...it, price: v })} />
+                  <TextInput label="ওয়ারেন্টি" value={it.warranty} placeholder="২ বছরের ওয়ারেন্টি" onChange={(v) => setIt({ ...it, warranty: v })} />
+                </div>
+                <TextArea label="ছোট বিবরণ" value={it.short} rows={2} onChange={(v) => setIt({ ...it, short: v })} />
+                <ImageInput label="পণ্যের ছবি" value={it.image} onChange={(v) => setIt({ ...it, image: v })} />
+                <ListEditor
+                  label="বিস্তারিত টেবিল (বামে বিষয়, ডানে তথ্য)"
+                  items={it.specs}
+                  max={16}
+                  addLabel="সারি যোগ করুন"
+                  make={() => ({ label: "", value: "" })}
+                  onChange={(specs) => setIt({ ...it, specs })}
+                  render={(s, setS) => (
+                    <div className="grid gap-2 sm:grid-cols-[1fr_1.4fr]">
+                      <TextInput label="বিষয়" value={s.label} onChange={(v) => setS({ ...s, label: v })} />
+                      <TextInput label="তথ্য" value={s.value} onChange={(v) => setS({ ...s, value: v })} />
+                    </div>
+                  )}
+                />
+                <TextInput label="অর্ডার বাটনের লিংক (ফাঁকা রাখলে হোয়াটসঅ্যাপ / কল)" value={it.orderHref} onChange={(v) => setIt({ ...it, orderHref: v })} />
+              </>
             )}
           />
         </>
