@@ -382,6 +382,39 @@ export const cardsBlockSchema = z.object({
   note: text(600),
 });
 
+/** Default rows of a product's specification table (the owner only fills in the values). */
+export const PRODUCT_SPEC_LABELS = ["ক্ষমতা (Capacity)", "ওয়েভ টাইপ", "ট্রান্সফরমার", "ডিসি সিস্টেম", "চার্জিং অ্যাম্পিয়ার", "প্রোটেকশন"];
+
+/** Product cards; "বিস্তারিত দেখুন" opens a popup with a fixed specification table. */
+export const productsBlockSchema = z.object({
+  ...blockBase,
+  type: z.literal("products"),
+  intro: text(1500),
+  detailLabel: str(60),
+  orderLabel: str(60),
+  callLabel: str(60),
+  items: z
+    .array(
+      z.object({
+        /** Uploaded image key or https URL. */
+        image: str(1000),
+        /** Small tag on the picture, e.g. "নিজস্ব উৎপাদন". */
+        badge: str(40),
+        /** Group name; also the filter button, e.g. "নিজস্ব আইপিএস". */
+        category: str(60),
+        title: str(150),
+        short: text(500),
+        price: str(40),
+        warranty: str(80),
+        specs: z.array(z.object({ label: str(80), value: str(200) })).max(16).default([]),
+        /** Where the order button goes ("" = WhatsApp / call of the page contact). */
+        orderHref: str(500),
+      }),
+    )
+    .max(60)
+    .default([]),
+});
+
 export const blockSchema = z.discriminatedUnion("type", [
   tilesBlockSchema,
   stepsBlockSchema,
@@ -396,6 +429,7 @@ export const blockSchema = z.discriminatedUnion("type", [
   compareBlockSchema,
   tableBlockSchema,
   cardsBlockSchema,
+  productsBlockSchema,
 ]);
 export type SiteBlock = z.infer<typeof blockSchema>;
 export type SiteBlockType = SiteBlock["type"];
@@ -414,6 +448,7 @@ export const BLOCK_TYPES: { type: SiteBlockType; label: string; hint: string }[]
   { type: "links", label: "দ্রুত লিংক বার", hint: "পাশাপাশি ছোট লিংক (সেকশনে যাওয়ার জন্য)" },
   { type: "compare", label: "তুলনা বক্স (✓ / ✕)", hint: "পাশাপাশি সচল / বাতিল তালিকা" },
   { type: "table", label: "টেবিল", hint: "কলাম ও সারি" },
+  { type: "products", label: "পণ্য কার্ড + বিস্তারিত টেবিল", hint: "ছবি, নাম, দাম; ক্লিক করলে স্পেসিফিকেশন টেবিল ও অর্ডার বাটন" },
   { type: "cards", label: "যোগাযোগ কার্ড গ্রিড", hint: "গাঢ় ব্যাকগ্রাউন্ডে ফোন / হোয়াটসঅ্যাপ / ঠিকানা কার্ড" },
 ];
 
@@ -451,6 +486,13 @@ export type SitePageData = z.infer<typeof sitePageInputSchema>;
 
 export const defaultTheme = (): SiteTheme => themeSchema.parse({});
 
+/** Empty product with the standard specification rows ready to fill in. */
+export const newProductItem = () => ({
+  image: "", badge: "", category: "", title: "", short: "", price: "", warranty: "",
+  specs: PRODUCT_SPEC_LABELS.map((label) => ({ label, value: "" })),
+  orderHref: "",
+});
+
 /** Fresh block with sensible empty values. */
 export function newBlock(type: SiteBlockType): SiteBlock {
   const id = `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -480,6 +522,8 @@ export function newBlock(type: SiteBlockType): SiteBlock {
       });
     case "table":
       return tableBlockSchema.parse({ ...base, columns: ["বিষয়", ""], rows: [["", ""]] });
+    case "products":
+      return productsBlockSchema.parse({ ...base, items: [newProductItem()] });
     case "cards":
       return cardsBlockSchema.parse({ ...base, items: [{ label: "হটলাইন", value: "", text: "", href: "" }] });
     default:

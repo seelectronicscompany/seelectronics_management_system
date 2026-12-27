@@ -1,6 +1,7 @@
 import { db } from "@/db/drizzle";
 import { sitePages } from "@/db/schema";
 import { verifySession } from "@/lib";
+import { renderEmbedHtml } from "@/lib/site-pages/embed-parts";
 import { renderSitePageHtml } from "@/lib/site-pages/render";
 import { normalizePage } from "@/lib/site-pages/types";
 import { sitePageMediaBase, sitePagePublicUrl } from "@/lib/site-pages/urls";
@@ -27,6 +28,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     slug = "";
   }
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return notFound(request);
+
+  // "<slug>-embed": the page's blocks as a bare HTML fragment, pulled in by the
+  // main site's home page (seelectronicsbd.com/page/<slug>-embed).
+  if (slug.endsWith("-embed")) return embedFragment(slug.slice(0, -6));
 
   const embed = EMBEDDED_APPS[slug];
   if (embed) return embedShell(request, embed);
@@ -61,6 +66,28 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
       ...(isDraft ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
     },
   });
+}
+
+async function embedFragment(slug: string) {
+  const headers = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Access-Control-Allow-Origin": "*",
+    "X-Robots-Tag": "noindex",
+  };
+  try {
+    const [row] = slug ? await db.select().from(sitePages).where(eq(sitePages.slug, slug)).limit(1) : [];
+    if (!row || row.status !== "published") {
+      return new Response("", { status: 200, headers: { ...headers, "Cache-Control": "public, max-age=0, s-maxage=30" } });
+    }
+    const html = renderEmbedHtml(normalizePage(row), sitePageMediaBase());
+    return new Response(html, {
+      status: 200,
+      headers: { ...headers, "Cache-Control": "public, max-age=0, s-maxage=60, stale-while-revalidate=300" },
+    });
+  } catch (error) {
+    console.error("site page embed error:", error);
+    return new Response("", { status: 503, headers: { ...headers, "Cache-Control": "no-store" } });
+  }
 }
 
 /**
